@@ -1,0 +1,211 @@
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_audio_formats/juce_audio_formats.h>
+#include "../classic/CrawSynth.h"
+using namespace juce;
+#include "../classic/SynthPanel.h"
+namespace {
+#include "../classic/SynthPatch.inc"
+
+struct Instrument final : AudioProcessor {
+    MidiKeyboardState keys;
+    Slot patch;
+    AudioParameterInt *gain,*attack,*release,*a,*b,*c=nullptr;
+    AudioParameterInt *decay,*sustain;
+    AudioParameterInt *firstTune=nullptr,*subTune=nullptr;
+    AudioParameterChoice* shape[3]{};
+    struct Voice { int key=-1; double age=0,hz=0; float velocity=0,env=0; bool down=false; double elapsed=0; float atOff=0; };
+    std::array<Voice,24> voices{};
+    Instrument():AudioProcessor(BusesProperties().withOutput("Output",AudioChannelSet::stereo(),true)){
+        auto param=[this](String id,String name,int lo,int hi,int value){
+            auto* p=new AudioParameterInt(ParameterID{id,1},name,lo,hi,value);
+            addParameter(p);return p;
+        };
+        gain=param("gain","Level (%)",0,100,65);
+        attack=param("attack","Attack (ms)",1,2000,6);
+        release=param("release","Release (ms)",5,4000,140);
+        patch.mode=ENGINE;
+        if(ENGINE==1){
+            a=param("detune","OSC 2 Tune (ct)",-50,50,7);
+            b=param("pulse","Pulse width (%)",10,90,50);
+            firstTune=param("firstTune","OSC 1 Tune (ct)",-50,50,0);
+            subTune=param("subTune","SUB Tune (ct)",-50,50,0);
+            for(int i=0;i<3;i++){
+                shape[i]=new AudioParameterChoice(ParameterID{"shape"+String(i),1},
+                    SynthPanel::oscLabel(i)+" Wave",StringArray{"Saw","Pulse","Sine","Triangle"},i);
+                addParameter(shape[i]);
+            }
+        }else{
+            a=param("position","Position (%)",0,100,25);
+            if(ENGINE==2){
+                b=param("scan","Scan (1/8 per second)",0,16,2);
+                c=param("frame","Frame (2^n samples)",6,11,8);
+            }else{
+                b=param("duration","Grain (ms)",10,500,80);
+                c=param("spread","Spread (%)",0,100,20);
+            }
+            patch.factoryWave();
+        }
+        decay=param("decay","Decay (ms)",1,3000,180);
+        sustain=param("sustain","Sustain (%)",0,100,100);
+    }
+    const String getName()const override{return JucePlugin_Name;}
+    bool acceptsMidi()const override{return true;}
+    bool producesMidi()const override{return false;}
+    double getTailLengthSeconds()const override{return 4;}
+    int getNumPrograms()override{return 1;}
+    int getCurrentProgram()override{return 0;}
+    void setCurrentProgram(int)override{}
+    const String getProgramName(int)override{return {};}
+    void changeProgramName(int,const String&)override{}
+    bool isBusesLayoutSupported(const BusesLayout& l)const override{
+        auto out=l.getMainOutputChannelSet();
+        return out==AudioChannelSet::mono()||out==AudioChannelSet::stereo();
+    }
+    void prepareToPlay(double,int)override{reset();}
+    void releaseResources()override{}
+    void reset()override{voices={};}
+    void processBlock(AudioBuffer<float>& buffer,MidiBuffer& midi)override{
+        ScopedNoDenormals guard;
+        if(juce::JUCEApplicationBase::isStandaloneApp())keys.processNextMidiBuffer(midi,0,buffer.getNumSamples(),true);
+        buffer.clear();
+        if(!buffer.getNumChannels())return;
+        const double rate=getSampleRate();
+        if(ENGINE==1){
+            patch.firstTune=firstTune->get();patch.detune=a->get();patch.subTune=subTune->get();patch.width=b->get();
+            for(int i=0;i<3;i++)patch.shape[i]=shape[i]->getIndex();
+        }
+        else{
+            patch.position=a->get();
+            if(ENGINE==2){patch.scan=b->get();patch.frame=1<<c->get();
+                while(patch.frame>int(patch.source->data.size()))patch.frame/=2;
+            }else{patch.duration=b->get();patch.spread=c->get();}
+        }
+        patch.attackMs=attack->get();patch.decayMs=decay->get();
+        patch.sustainPct=sustain->get();patch.releaseMs=release->get();
+        float volume=.0018f*gain->get();
+        auto* out=buffer.getWritePointer(0);
+        int cursor=0;
+        auto render=[&](int end){
+            for(auto& v:voices)if(v.key>=0){
+                for(int i=cursor;i<end;i++){
+                    if(v.down)v.env=float(patch.heldLevel(v.age+1/rate));
+                    else{
+                        if(v.elapsed==0)v.atOff=v.env;
+                        v.elapsed+=1/rate;
+                        v.env=float(patch.releasedLevel(v.atOff,v.elapsed));
+                        if(v.env<=0){v={};break;}
+                    }
+                    out[i]+=volume*v.velocity*v.env*float(patch.render(v.age,v.hz,rate));
+                    v.age+=1/rate;
+                }
+            }
+            cursor=end;
+        };
+        for(auto event:midi){
+            render(jlimit(cursor,buffer.getNumSamples(),event.samplePosition));
+            if(event.numBytes>3)continue;
+            auto m=event.getMessage();
+            if(m.isAllSoundOff()){reset();continue;}
+            if(m.isAllNotesOff()){for(auto& v:voices)v.down=false;continue;}
+            if(!m.isNoteOnOrOff())continue;
+            int key=m.getNoteNumber();
+            for(auto& v:voices)if(v.key==key)v.down=false;
+            if(m.isNoteOn()){
+                auto* pick=&voices.front();
+                for(auto& v:voices){
+                    if(v.key<0){pick=&v;break;}
+                    if(v.env<pick->env||(v.env==pick->env&&v.age>pick->age))pick=&v;
+                }
+                *pick={key,0,MidiMessage::getMidiNoteInHertz(key),m.getFloatVelocity(),0,true};
+            }
+        }
+        render(buffer.getNumSamples());
+        for(int i=0;i<buffer.getNumSamples();++i)out[i]=std::tanh(out[i]);
+        if(buffer.getNumChannels()>1)buffer.copyFrom(1,0,buffer,0,0,buffer.getNumSamples());
+        midi.clear();
+    }
+    void getStateInformation(MemoryBlock& dest)override{
+        XmlElement xml("Crawfish");
+        if(ENGINE==1)xml.setAttribute("oscVersion",2);
+        Slot snapshot;
+        {ScopedLock guard(getCallbackLock());snapshot=patch;}
+        if(snapshot.wav)snapshot.save(xml);
+        for(auto* p:getParameters())xml.setAttribute("p"+String(p->getParameterIndex()),p->getValue());
+        copyXmlToBinary(xml,dest);
+    }
+    void setStateInformation(const void* data,int bytes)override{
+        auto xml=getXmlFromBinary(data,bytes);
+        if(!xml||!xml->hasTagName("Crawfish"))return;
+        Slot next;
+        if(!next.load(*xml))return;
+        next.mode=ENGINE;
+        if(ENGINE!=1&&!next.source)next.factoryWave();
+        // Previous OSC 2 detune was normalised over 0..50 cents.
+        if(ENGINE==1&&xml->getIntAttribute("oscVersion")<2&&xml->hasAttribute("p3"))
+            xml->setAttribute("p3",.5+.5*xml->getDoubleAttribute("p3"));
+        for(auto* p:getParameters())p->setValueNotifyingHost(jlimit(0.f,1.f,float(xml->getDoubleAttribute("p"+String(p->getParameterIndex()),p->getDefaultValue()))));
+        ScopedLock guard(getCallbackLock());std::swap(next,patch);
+    }
+    struct Editor : AudioProcessorEditor,Timer {
+        Instrument& synth;
+        SynthPanel panel{ENGINE,true};
+        std::vector<std::unique_ptr<SliderParameterAttachment>> bindings;
+        std::vector<std::unique_ptr<ComboBoxParameterAttachment>> waveBindings;
+        std::unique_ptr<FileChooser> chooser;
+        std::unique_ptr<MidiKeyboardComponent> keyboard;
+        Editor(Instrument& s):AudioProcessorEditor(s),synth(s){
+            addAndMakeVisible(panel);
+            panel.context="CRAWFISH    /    AU";
+            int index=0;
+            if(ENGINE==1)for(int i=0;i<3;i++){
+                auto& box=panel.shapes[i];
+                box.onChange=[this]{panel.updateWave();};
+                waveBindings.push_back(std::make_unique<ComboBoxParameterAttachment>(*s.shape[i],box,nullptr));
+            }
+            for(auto* p:{s.firstTune,s.a,s.subTune,s.b,s.c,s.attack,s.decay,s.sustain,s.release,s.gain})if(p){
+                auto& d=panel.dials[index++];
+                d.onValueChange=[this]{panel.updateWave();};
+                bindings.push_back(std::make_unique<SliderParameterAttachment>(*p,d,nullptr));
+            }
+            panel.load.onClick=[this]{choose();};
+            timerCallback();panel.updateWave();startTimerHz(5);
+            if(JUCEApplicationBase::isStandaloneApp()){
+                panel.context="CRAWFISH    /    MIDI";
+                keyboard=std::make_unique<MidiKeyboardComponent>(s.keys,MidiKeyboardComponent::horizontalKeyboard);
+                keyboard->setLowestVisibleKey(36);keyboard->setKeyWidth(17);
+                addAndMakeVisible(*keyboard);
+            }
+            finishLayout();
+        }
+        void timerCallback()override{
+            Slot current;
+            {ScopedLock guard(synth.getCallbackLock());current=synth.patch;}
+            if(panel.wave.source!=current.source){
+                panel.wave.source=current.source;panel.sample=current.title;panel.updateWave();
+            }
+        }
+#include "Standalone.inc"
+        void choose(){
+            chooser=std::make_unique<FileChooser>("Load WAV / 512 KiB",File::getSpecialLocation(File::userDesktopDirectory).getChildFile("wav-files"),"*.wav;*.WAV");
+            chooser->launchAsync(FileBrowserComponent::openMode|FileBrowserComponent::canSelectFiles,[safe=Component::SafePointer<Editor>(this)](const FileChooser& fc){
+                if(!safe||fc.getResults().isEmpty())return;
+                auto f=fc.getResult();
+                Slot next;
+                MemoryBlock bytes;
+                if(f.getSize()>524288||!f.loadFileAsData(bytes)||!next.decode(bytes)){
+                    AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon,"WAV","Mono / stereo / 8-192 kHz / 256-262144 samples / max 512 KiB");
+                    return;
+                }
+                next.mode=ENGINE;next.title=f.getFileNameWithoutExtension();
+                auto& s=safe->synth;
+                {ScopedLock guard(s.getCallbackLock());std::swap(next,s.patch);}
+                s.updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+            });
+        }
+    };
+    bool hasEditor()const override{return true;}
+    AudioProcessorEditor* createEditor()override{return new Editor(*this);}
+};
+}
+AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new Instrument();}
