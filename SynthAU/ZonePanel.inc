@@ -3,7 +3,23 @@ struct ZonePanel : Component,private Timer {
     String context,sample;
     struct Wave {std::shared_ptr<const CrawSynth::Sample> source;} wave;
     TextButton load{"Load Sample"},clear{"Clear"},draw{"Draw"},all{"Layer"},fit{"Fit"};
-    TextButton tabs[8],flags[3];
+    TextButton tabs[8];
+    struct ZoneSwitch : TextButton {
+        Colour accent;
+        void paintButton(Graphics& g,bool hover,bool down)override{
+            if(!getToggleState()){
+                TextButton::paintButton(g,hover,down);
+                return;
+            }
+            auto bounds=getLocalBounds().toFloat().reduced(1.5f);
+            g.setColour(Colour(0xff101320).interpolatedWith(accent,down?.32f:hover?.22f:.14f));
+            g.fillRoundedRectangle(bounds,6);
+            g.setColour(accent);
+            g.drawRoundedRectangle(bounds,6,3);
+            g.setFont(FontOptions(14,Font::bold));
+            g.drawText(getButtonText(),getLocalBounds(),Justification::centred);
+        }
+    } flags[3];
     ComboBox direction;
     Slider zoom{Slider::LinearHorizontal,Slider::NoTextBox};
     ScrollBar scroll{false};
@@ -70,6 +86,7 @@ struct ZonePanel : Component,private Timer {
         direction.addItemList({"Forward","Backward","Ping-pong","Random","Freeze"},1);
         direction.onChange=[this]{Instrument::set(s.zones[active][Direction],direction.getSelectedItemIndex());};
         for(int i=0;i<3;i++){
+            flags[i].accent=Colour(i==0?0xff64eaff:i==1?0xffff8189:0xffffda54);
             flags[i].setButtonText(i==0?"Reverse grain":i==1?"Mute":"Solo");
             place(flags[i],170+128*i,324,120);
             flags[i].onClick=[this,i]{auto p=s.zones[active][Reverse+i];Instrument::set(p,!p->get());timerCallback();};

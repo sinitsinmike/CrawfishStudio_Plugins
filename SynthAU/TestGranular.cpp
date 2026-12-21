@@ -64,6 +64,14 @@ int main(){
     synth.setStateInformation(state.getData(),int(state.getSize()));
     panel.timerCallback();
     if(panel.a!=375000||panel.b!=875000||synth.snapshotZones().count!=2)return 17;
+    for(auto& flag:panel.flags){
+        flag.onClick();
+        if(!flag.getToggleState())return 18;
+    }
+    panel.tabs[0].onClick();
+    for(auto& flag:panel.flags)if(flag.getToggleState())return 19;
+    panel.tabs[1].onClick();
+    for(auto& flag:panel.flags)if(!flag.getToggleState())return 20;
     FileOutputStream shot(dir.getChildFile("V2.png"));
     shot.setPosition(0);shot.truncate();
     PNGImageFormat().writeImageToStream(panel.createComponentSnapshot(panel.getLocalBounds()),shot);
