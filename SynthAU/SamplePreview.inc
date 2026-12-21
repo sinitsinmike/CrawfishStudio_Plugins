@@ -6,7 +6,8 @@ struct SamplePreview final : Component, private Timer, private ScrollBar::Listen
     AudioThumbnail thumb{512,formats,cache};
     std::unique_ptr<AudioFormatReader> reader;
     File file;
-    TextButton play{"Play"},stop{"Stop"},loop{"Loop"},cancel{"Cancel"},all{"Load Entire File"},use{"Load Selection"};
+    PanelButton play{"Play"},stop{"Stop"},loop{"Loop"},cancel{"Cancel"},all{"Load Entire File"},use{"Load Selection"};
+    std::array<PanelButton*,6> controls(){return {&play,&stop,&loop,&cancel,&all,&use};}
     Slider zoom{Slider::LinearHorizontal,Slider::NoTextBox};
     ScrollBar scroll{false};
     Rectangle<int> plot{24,75,712,170};

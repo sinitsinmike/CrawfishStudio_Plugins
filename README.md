@@ -32,7 +32,7 @@ The deployment targets are macOS 11 for Apple Silicon and 10.13 for Intel. The s
 
 PRA32-U by Ryo Ishigaki / ISGK Instruments, see [CC0](pra/LICENSE). QT Py wavetable material by Tod Kurt, see [MIT](qtpy/LICENSE). JUCE is fetched separately and retains its own licensing terms.
 
-### Crawfish Granular V2 (B53, Mac ARM64)
+### Crawfish Granular V2 (B55, Mac ARM64)
 
 Standalone and Audio Unit (Crwf / CfG2) coexist with Granular V1 (Crwf / CfGr).
 Load Sample accepts WAV or AIFF. For longer recordings, preview a selection or use the entire file within import limits.
@@ -42,7 +42,7 @@ All eight zones reference one source. Replacing it keeps relative zone positions
 * Drag inside to move or drag either edge to trim. Draw replaces the range. Clear empties the selected range. Fit restores the full view.
 * Layer combines assigned zones. Solo overrides the selection and Layer. Mute silences a zone even when soloed.
 * Direction controls scanning. Reverse grain flips playback within each grain. Freeze holds the scan position. Set Spread to zero for a fixed start.
-* Hold a dial for three seconds and send a MIDI CC. Zone dials have individual mappings. The envelope and output level are shared.
+* Hold a dial or button for three seconds or right-click it. Send a continuous CC for a dial. For buttons use a MIDI note or a momentary CC (nonzero on press, zero on release). The learning press only assigns the button. Repeat the gesture and choose Unlearn to remove a mapping. Each channel and note or CC combination controls one target. Assigned notes are reserved for control. Zone dials, Reverse grain, Mute and Solo have individual mappings per zone. UI commands such as Draw and Fit require the editor to be open. Preview commands only apply during import. The envelope and output level are shared.
 * High densities, long grains and layered chords increase CPU use.
 
 After building both AU targets, run `python3 test-granular.py arm64` and `python3 test-granular.py arm64 v2`.

@@ -1,7 +1,15 @@
 #pragma once
 // Per-instance channel + CC assignments. Zero means unassigned.
 struct DialLearn {
+#ifdef GRANULAR_V2
+    enum {Tab=128,Layer=136,Flag=137,Fit=161,Draw,Clear,Load,Full,Preview,Count=Preview+6};
+    std::atomic<unsigned> pending{0};
+    std::atomic<bool> editorOpen{false};
+    std::array<bool,2049> held{};
+    std::array<std::atomic<int>,Count> codes{};
+#else
     std::array<std::atomic<int>,128> codes{};
+#endif
     std::atomic<int> target{-1};
     DialLearn(){for(auto& c:codes)c=0;}
     bool mapped(int key)const{
@@ -33,6 +41,9 @@ struct DialLearn {
         target=-1;
         for(int i=0;i<int(codes.size());++i){
             int c=xml.getIntAttribute("ccMap"+String(i));
+#ifdef GRANULAR_V2
+            if(i>=Tab&&c>2048&&c<=4096){codes[i]=c;continue;}
+#endif
             codes[i]=(c>0&&c<=2048&&(c-1)%128<120)?c:0;
         }
     }
@@ -71,7 +82,18 @@ struct DialLearn {
         void mouseDrag(const MouseEvent& e)override{if(e.getDistanceFromDragStart()>4)release();}
         void mouseUp(const MouseEvent&)override{release();}
         void release(){pressed=-1;if(armed<0)stopTimer();}
-        void arm(){
+#ifdef GRANULAR_V2
+        void bindButton(LearnButton& b,int id,std::function<int()> zone={}){
+            b.onLearn=[this,id,zone,label=b.getButtonText()]{
+                finish();
+                pressed=id+(zone?3*zone():0);
+                arm(id>=Tab&&id<Layer?"Zone "+String(id-Tab+1):
+                    (zone?"Z"+String(zone()+1)+" ":String())+label);
+            };
+            b.setTooltip("MIDI Learn: hold 3 s / right-click");
+        }
+#endif
+        void arm(String name={}){
             if(pressed<0)return;
             armed=pressed;pressed=-1;
             auto& panel=*knobs.begin()->first->getParentComponent();
@@ -81,9 +103,10 @@ struct DialLearn {
                 panel.addAndMakeVisible(c);c->toFront(false);
             }
             int code=map.codes[armed]-1;
-            String title="MIDI Learn   "+owner.getParameters()[armed]->getName(24);
-            if(code>=0)title+="   Ch "+String(code/128+1)+" CC "+String(code%128);
-            info.setText(title+(ru?String::fromUTF8("   Жду CC…"):"   Move CC..."),dontSendNotification);
+            bool button=name.isNotEmpty();
+            String title="MIDI Learn   "+(button?name:owner.getParameters()[armed]->getName(24));
+            if(code>=0)title+="   Ch "+String((code%2048)/128+1)+(code>=2048?" Note ":" CC ")+String(code%128);
+            info.setText(title+(button?"   Note / CC...":(ru?String::fromUTF8("   Жду CC…"):"   Move CC...")),dontSendNotification);
             clear.setEnabled(code>=0);
             map.target=armed;startTimer(40);
         }

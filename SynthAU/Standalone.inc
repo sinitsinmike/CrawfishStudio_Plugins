@@ -1,4 +1,8 @@
+#ifdef GRANULAR_V2
+        LearnButton full{"Full screen"};
+#else
         TextButton full{"Full screen"};
+#endif
         int baseWidth=0,baseHeight=0;
         void finishLayout(){
             baseWidth=panel.getWidth();baseHeight=panel.getHeight();

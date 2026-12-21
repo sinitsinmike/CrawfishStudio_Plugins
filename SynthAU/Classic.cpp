@@ -3,6 +3,12 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "../classic/CrawSynth.h"
 using namespace juce;
+#ifdef GRANULAR_V2
+#include "LearnButton.h"
+using PanelButton=LearnButton;
+#else
+using PanelButton=TextButton;
+#endif
 #include "DialLearn.h"
 #include "../classic/SynthPanel.h"
 namespace {
@@ -84,7 +90,11 @@ struct Instrument final : AudioProcessor {
     void processBlock(AudioBuffer<float>& buffer,MidiBuffer& midi)override{
         ScopedNoDenormals guard;
         if(juce::JUCEApplicationBase::isStandaloneApp())keys.processNextMidiBuffer(midi,0,buffer.getNumSamples(),true);
+#ifdef GRANULAR_V2
+        processLearn(midi);
+#else
         learn.process(*this,midi);
+#endif
         buffer.clear();
         if(!buffer.getNumChannels())return;
         const double rate=getSampleRate();
@@ -142,6 +152,9 @@ struct Instrument final : AudioProcessor {
             if(m.isAllNotesOff()){for(auto& v:voices)v.down=false;continue;}
             if(!m.isNoteOnOrOff())continue;
             int key=m.getNoteNumber();
+#ifdef GRANULAR_V2
+            if(m.isNoteOn()&&learn.mapped(2049+128*(m.getChannel()-1)+key))continue;
+#endif
             for(auto& v:voices)if(v.key==key)v.down=false;
             if(m.isNoteOn()){
                 auto* pick=&voices.front();
@@ -254,8 +267,35 @@ struct Instrument final : AudioProcessor {
                 addAndMakeVisible(*keyboard);
             }
             finishLayout();
+#ifdef GRANULAR_V2
+            if(keyboard)learnUI.bindButton(full,DialLearn::Full);
+            synth.learn.editorOpen=true;
+            startTimerHz(30);
+#endif
         }
+#ifdef GRANULAR_V2
+        ~Editor()override{synth.learn.editorOpen=false;synth.learn.pending=0;}
+        void dispatchButtons(){
+            auto bits=synth.learn.pending.exchange(0);
+            if(!bits)return;
+            auto run=[&](int id,LearnButton& b){
+                if((bits&(1u<<(id-DialLearn::Fit)))&&b.isEnabled())b.triggerClick();
+            };
+            if(importPanel&&importPanel->isVisible()){
+                int id=DialLearn::Preview;
+                for(auto b:importPanel->controls())run(id++,*b);
+                return;
+            }
+            panel.timerCallback();
+            run(DialLearn::Fit,panel.fit);run(DialLearn::Draw,panel.draw);
+            run(DialLearn::Clear,panel.clear);run(DialLearn::Load,panel.load);
+            if(keyboard)run(DialLearn::Full,full);
+        }
+#endif
         void timerCallback()override{
+#ifdef GRANULAR_V2
+            dispatchButtons();
+#endif
             Slot current;
             {ScopedLock guard(synth.getCallbackLock());current=synth.patch;}
             if(panel.wave.source!=current.source){
@@ -273,6 +313,10 @@ struct Instrument final : AudioProcessor {
                 auto& ui=*safe->importPanel;
                 safe->panel.addChildComponent(ui);
                 ui.setBounds(safe->panel.getLocalBounds().withSizeKeepingCentre(760,456));
+#ifdef GRANULAR_V2
+                int id=DialLearn::Preview;
+                for(auto b:ui.controls())safe->learnUI.bindButton(*b,id++);
+#endif
                 ui.open(f);
                 return;
                #endif

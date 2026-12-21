@@ -2,9 +2,9 @@ struct ZonePanel : Component,private Timer {
     Instrument& s;
     String context,sample;
     struct Wave {std::shared_ptr<const CrawSynth::Sample> source;} wave;
-    TextButton load{"Load Sample"},clear{"Clear"},draw{"Draw"},all{"Layer"},fit{"Fit"};
-    TextButton tabs[8];
-    struct ZoneSwitch : TextButton {
+    LearnButton load{"Load Sample"},clear{"Clear"},draw{"Draw"},all{"Layer"},fit{"Fit"};
+    LearnButton tabs[8];
+    struct ZoneSwitch : LearnButton {
         Colour accent;
         void paintButton(Graphics& g,bool hover,bool down)override{
             if(!getToggleState()){
@@ -95,6 +95,11 @@ struct ZonePanel : Component,private Timer {
     }
     ~ZonePanel()override{scroll.removeListener(&listener);}
     void connect(DialLearn::UI& ui){
+        for(int i=0;i<8;i++)ui.bindButton(tabs[i],DialLearn::Tab+i);
+        for(int i=0;i<3;i++)ui.bindButton(flags[i],DialLearn::Flag+i,[this]{return active;});
+        ui.bindButton(all,DialLearn::Layer);ui.bindButton(draw,DialLearn::Draw);
+        ui.bindButton(clear,DialLearn::Clear);ui.bindButton(fit,DialLearn::Fit);
+        ui.bindButton(load,DialLearn::Load);
         auto bind=[&](auto& d,Param* p,String name,String unit,Colour colour,int x,int y){
             d.caption=name;d.unit=unit;d.accent=colour;addChildComponent(d);d.setBounds(x,y,102,96);
             ui.bind(d,*p);bindings.push_back(std::make_unique<SliderParameterAttachment>(*p,d,nullptr));
@@ -182,6 +187,6 @@ struct ZonePanel : Component,private Timer {
         g.setColour(Colour(0xff1c2134));g.fillRoundedRectangle(12,476,876,117,9);
         label("MASTER   /   ADSR",30,492,270,24,white,17);
         label("Draw to replace  /  Drag edges to trim",30,525,280,20,grey,13);
-        label("Hold a dial for 3 s to learn MIDI CC",30,549,280,20,grey,13);
+        label("MIDI Learn: hold a dial or button 3 s",30,549,280,20,grey,13);
     }
 };

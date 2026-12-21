@@ -78,3 +78,40 @@ Mix snapshotZones()const{
     }
     return m;
 }
+
+// CC values are continuous for dials. Buttons fire on a press, never on release.
+void processLearn(const MidiBuffer& midi){
+    for(auto e:midi){
+        if(e.numBytes!=3)continue;
+        bool note=(e.data[0]&240)==144&&e.data[2]!=0;
+        int code=note?2049+(e.data[0]&15)*128+e.data[1]:DialLearn::keyOf(e);
+        if(!code)continue;
+        bool press=note;
+        if(!note){
+            bool down=e.data[2]!=0;
+            press=down&&!learn.held[code];
+            learn.held[code]=down;
+        }
+        int target=learn.target.load();
+        if(target>=0&&(target>=DialLearn::Tab?press:!note)&&learn.target.compare_exchange_strong(target,-1)){
+            for(auto& old:learn.codes)if(old.load()==code)old=0;
+            learn.codes[target]=code;
+            if(target>=DialLearn::Tab)continue;
+        }
+        for(int id=0;id<DialLearn::Count;++id){
+            if(learn.codes[id]!=code)continue;
+            if(id<DialLearn::Tab){
+                if(!note&&id<getParameters().size())getParameters()[id]->setValueNotifyingHost(e.data[2]/127.f);
+            }else if(press){
+                if(id<DialLearn::Layer)*selected=id-DialLearn::Tab+1;
+                else if(id==DialLearn::Layer)*layer=!layer->get();
+                else if(id<DialLearn::Fit){
+                    int n=id-DialLearn::Flag;
+                    auto* p=zones[n/3][Reverse+n%3];
+                    *p=!p->get();
+                }else if(learn.editorOpen)learn.pending.fetch_or(1u<<(id-DialLearn::Fit));
+            }
+            break;
+        }
+    }
+}
