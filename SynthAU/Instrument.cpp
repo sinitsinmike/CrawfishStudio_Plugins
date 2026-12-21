@@ -3,11 +3,13 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "../CrawSynth.h"
 using namespace juce;
+#include "DialLearn.h"
 #include "../SynthPanel.h"
 
 #include "../SynthPatch.inc"
 struct Instrument final : AudioProcessor {
     MidiKeyboardState keys;
+    DialLearn learn;
     Hardware synth;
     AudioParameterInt *gain;
     std::array<AudioParameterInt*,PraPatch::count> praControls{};
@@ -65,6 +67,7 @@ struct Instrument final : AudioProcessor {
     void processBlock(AudioBuffer<float>& buffer,MidiBuffer& midi)override{
         ScopedNoDenormals guard;
         if(juce::JUCEApplicationBase::isStandaloneApp())keys.processNextMidiBuffer(midi,0,buffer.getNumSamples(),true);
+        learn.process(*this,midi);
         buffer.clear();
         if(!buffer.getNumChannels())return;
         apply();
@@ -80,6 +83,7 @@ struct Instrument final : AudioProcessor {
         for(auto e:midi){
             render(jlimit(cursor,buffer.getNumSamples(),e.samplePosition));
             if(e.numBytes>=2&&e.numBytes<=3){
+                if(auto key=DialLearn::keyOf(e);key&&learn.mapped(key))continue;
                 synth.midi(e.data[0],e.data[1],e.numBytes==3?e.data[2]:0);
                 if(!synth.engine)apply();
             }
@@ -93,11 +97,13 @@ struct Instrument final : AudioProcessor {
         if(ENGINE==4)for(int i=0;i<PraPatch::count;i++)copy.pra.current[i]=praControls[i]->get();
         copy.save(xml);
         for(auto* p:getParameters())xml.setAttribute("p"+String(p->getParameterIndex()),p->getValue());
+        learn.write(xml);
         copyXmlToBinary(xml,dest);
     }
     void setStateInformation(const void* data,int bytes)override{
         auto xml=getXmlFromBinary(data,bytes);
         if(!xml||!xml->hasTagName("Crawfish"))return;
+        learn.read(*xml);
         if(ENGINE==4){
             Slot next;
             if(!next.load(*xml))return;
@@ -156,11 +162,13 @@ struct Instrument final : AudioProcessor {
             });
         }
         std::unique_ptr<MidiKeyboardComponent> keyboard;
+        DialLearn::UI learnUI{inst,inst.learn};
         Editor(Instrument& s):AudioProcessorEditor(s),inst(s){
             addAndMakeVisible(panel);panel.context="CRAWFISH    /    AU";
             int i=0;
             for(auto* p:s.getParameters()){
                 auto& d=panel.dials[i++];d.onValueChange=[this]{panel.updateWave();};
+                learnUI.bind(d,*p);
                 bindings.push_back(std::make_unique<SliderParameterAttachment>(static_cast<AudioParameterInt&>(*p),d,nullptr));
             }
             if(ENGINE==5){

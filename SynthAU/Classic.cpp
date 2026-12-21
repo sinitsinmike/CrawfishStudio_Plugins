@@ -3,12 +3,14 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "../classic/CrawSynth.h"
 using namespace juce;
+#include "DialLearn.h"
 #include "../classic/SynthPanel.h"
 namespace {
 #include "../classic/SynthPatch.inc"
 
 struct Instrument final : AudioProcessor {
     MidiKeyboardState keys;
+    DialLearn learn;
     Slot patch;
 #if ENGINE == 3
     std::shared_ptr<const CrawSynth::Sample> preview;
@@ -75,6 +77,7 @@ struct Instrument final : AudioProcessor {
     void processBlock(AudioBuffer<float>& buffer,MidiBuffer& midi)override{
         ScopedNoDenormals guard;
         if(juce::JUCEApplicationBase::isStandaloneApp())keys.processNextMidiBuffer(midi,0,buffer.getNumSamples(),true);
+        learn.process(*this,midi);
         buffer.clear();
         if(!buffer.getNumChannels())return;
         const double rate=getSampleRate();
@@ -156,11 +159,13 @@ struct Instrument final : AudioProcessor {
         {ScopedLock guard(getCallbackLock());snapshot=patch;}
         if(snapshot.wav)snapshot.save(xml);
         for(auto* p:getParameters())xml.setAttribute("p"+String(p->getParameterIndex()),p->getValue());
+        learn.write(xml);
         copyXmlToBinary(xml,dest);
     }
     void setStateInformation(const void* data,int bytes)override{
         auto xml=getXmlFromBinary(data,bytes);
         if(!xml||!xml->hasTagName("Crawfish"))return;
+        learn.read(*xml);
         Slot next;
         if(!next.load(*xml))return;
         next.mode=ENGINE;
@@ -181,6 +186,7 @@ struct Instrument final : AudioProcessor {
        #if ENGINE == 3
         std::unique_ptr<SamplePreview> importPanel;
        #endif
+        DialLearn::UI learnUI{synth,synth.learn};
         Editor(Instrument& s):AudioProcessorEditor(s),synth(s){
             addAndMakeVisible(panel);
             panel.context="CRAWFISH    /    AU";
@@ -193,6 +199,7 @@ struct Instrument final : AudioProcessor {
             for(auto* p:{s.firstTune,s.a,s.subTune,s.b,s.c,s.attack,s.decay,s.sustain,s.release,s.gain})if(p){
                 auto& d=panel.dials[index++];
                 d.onValueChange=[this]{panel.updateWave();};
+                learnUI.bind(d,*p);
                 bindings.push_back(std::make_unique<SliderParameterAttachment>(*p,d,nullptr));
             }
            #if ENGINE == 3
