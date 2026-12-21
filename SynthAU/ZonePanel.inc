@@ -25,6 +25,7 @@ struct ZonePanel : Component,private Timer {
     ScrollBar scroll{false};
     SynthPanel::Dial knobs[8][8],master[5];
     std::vector<std::unique_ptr<SliderParameterAttachment>> bindings;
+    bool linked=false;
     int active=-1,drag=0,anchor=0,a=0,b=0,oldA=0,oldB=0;
     double origin=0,width=1;
     Path peaks;
@@ -181,6 +182,7 @@ struct ZonePanel : Component,private Timer {
         direction.setSelectedItemIndex(p[Direction]->get(),dontSendNotification);
         all.setToggleState(s.layer->get(),dontSendNotification);
         for(int i=0;i<3;i++)flags[i].setToggleState(p[Reverse+i]->get(),dontSendNotification);
+        if(linked!=s.learn.follow.load()){linked=s.learn.follow;repaint(18,520,290,36);}
         repaint(0,50,900,310);
     }
     void assign(int lo,int hi){
@@ -240,7 +242,7 @@ struct ZonePanel : Component,private Timer {
         label(b>a?time(a)+"  -  "+time(b)+" s    /    "+time(b-a)+" s":"Drag on waveform to assign",564,322,318,32,accent,15);
         g.setColour(Colour(0xff1c2134));g.fillRoundedRectangle(12,476,876,117,9);
         label("MASTER   /   ADSR",30,492,270,24,white,17);
-        label("Draw to replace  /  Drag edges to trim",30,525,280,20,grey,13);
+        label(linked?"MIDI   /   Follow selected zone":"MIDI   /   Per zone",30,525,280,20,linked?accent:grey,13);
         label("MIDI Learn: hold a dial or button 3 s",30,549,280,20,grey,13);
     }
 };

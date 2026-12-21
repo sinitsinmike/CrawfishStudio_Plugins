@@ -60,5 +60,45 @@ int main(){
     auto xml=XmlDocument::parse(temp.getFile());
     xml->setAttribute("instrument","Wrong synth");
     if(!xml->writeTo(temp.getFile())||restored.loadProfile(temp.getFile())||restored.codes[last]!=43)return 14;
+#ifdef GRANULAR_V2
+    for(auto& code:synth.learn.codes)code=0;
+    auto pos=[&](int z){return synth.zones[z][Instrument::Position];};
+    auto teach=[&](int id,int cc){
+        settings.menuItemSelected(1000+id,2);send(1,cc,127);ui.timerCallback();
+    };
+    teach(pos(0)->getParameterIndex(),21);
+    teach(synth.attack->getParameterIndex(),22);
+    settings.menuItemSelected(13,2);
+    if(!synth.learn.follow||synth.learn.codes[DialLearn::Shared]!=22)return 15;
+    if(!synth.learn.saveProfile(temp.getFile())||!restored.loadProfile(temp.getFile()))return 26;
+    *synth.layer=1;
+    for(int i=0;i<8;i++){
+        *synth.selected=i+1;
+        send(1,21,0);if(pos(i)->get()!=0)return 16;
+        send(1,21,127);if(pos(i)->get()!=100)return 17;
+    }
+    editor.panel.timerCallback();
+    teach(pos(7)->getParameterIndex(),23);
+    editor.panel.flags[1].onLearn();
+    send(1,24,127);send(1,24,0);ui.timerCallback();
+    *synth.selected=3;
+    send(1,24,127);send(1,24,0);
+    if(!synth.zones[2][Instrument::Mute]->get()||synth.zones[7][Instrument::Mute]->get())return 18;
+    send(1,23,0);send(1,22,0);
+    if(pos(2)->get()!=0||pos(0)->get()!=100||synth.attack->get()!=1)return 19;
+    if(!synth.learn.saveProfile(temp.getFile())||!restored.loadProfile(temp.getFile())||
+       !restored.follow||restored.codes[DialLearn::Shared]!=24)return 20;
+    synth.getStateInformation(state);
+    settings.menuItemSelected(12,2);
+    send(1,21,0);send(1,23,127);
+    if(pos(0)->get()!=0||pos(2)->get()!=0)return 21;
+    synth.setStateInformation(state.getData(),int(state.getSize()));
+    if(!synth.learn.follow)return 22;
+    send(1,23,127);if(pos(2)->get()!=100)return 23;
+    settings.menuItemSelected(12,2);
+    settings.menuItemSelected(13,2);
+    if(synth.learn.codes[DialLearn::Shared]!=24)return 24;
+    if(!synth.learn.saveProfile(temp.getFile())||!restored.loadProfile(temp.getFile()))return 25;
+#endif
     std::printf("Engine %d: %zu dials passed\n",ENGINE,ui.knobs.size());
 }

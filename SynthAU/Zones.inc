@@ -11,8 +11,11 @@ inline static constexpr Spec specs[]={
     {"Start",0,scale,0,""},{"End",0,scale,0,""},{"Direction",0,4,0,""},
     {"Reverse",0,1,0,""},{"Mute",0,1,0,""},{"Solo",0,1,0,""}};
 void initZones(auto param){
+    static_assert(int(Fields)==int(DialLearn::Stride));
+    jassert(getParameters().size()==DialLearn::Selected);
     selected=param("zone","Selected zone",1,8,1);
     layer=param("layer","Layer",0,1,0);
+    jassert(getParameters().size()==DialLearn::FirstDial);
     for(int i=0;i<8;i++)for(int f=0;f<Fields;f++){
         auto s=specs[f];
         zones[i][f]=param("z"+String(i+1)+"_"+String(f),"Z"+String(i+1)+" "+s.name,
@@ -100,13 +103,14 @@ void processLearn(const MidiBuffer& midi){
             learn.held[code]=down;
         }
         int target=learn.target.load();
-        if(target>=0&&(target>=DialLearn::Tab?press:!note)&&learn.target.compare_exchange_strong(target,-1)){
-            for(auto& old:learn.codes)if(old.load()==code)old=0;
-            learn.codes[target]=code;
-            if(target>=DialLearn::Tab)continue;
+        if(target>=0&&(DialLearn::buttonId(target)?press:!note)&&learn.target.compare_exchange_strong(target,-1)){
+            learn.assignCode(target,code);
+            if(DialLearn::buttonId(target))continue;
         }
-        for(int id=0;id<DialLearn::Count;++id){
-            if(learn.codes[id]!=code)continue;
+        bool linked=learn.follow;
+        for(int slot=0;slot<DialLearn::Slots;++slot){
+            if(learn.codes[slot]!=code||!DialLearn::enabled(slot,linked))continue;
+            int id=DialLearn::destination(slot,selected->get()-1);
             if(id<DialLearn::Tab){
                 if(!note&&id<getParameters().size())getParameters()[id]->setValueNotifyingHost(e.data[2]/127.f);
             }else if(press){

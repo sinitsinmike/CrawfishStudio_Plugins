@@ -6,7 +6,7 @@ struct DialLearn {
     std::atomic<unsigned> pending{0};
     std::atomic<bool> editorOpen{false};
     std::array<bool,2049> held{};
-    std::array<std::atomic<int>,Count> codes{};
+    #include "ZoneMapping.inc"
 #else
     std::array<std::atomic<int>,128> codes{};
 #endif
@@ -33,23 +33,34 @@ struct DialLearn {
         if(!root||!root->hasTagName("CrawfishMidiMap")||
            root->getStringAttribute("instrument")!=JucePlugin_Name||
            root->getIntAttribute("version")!=1)return false;
-        std::array<bool,4097> used{};
+        std::array<int,4097> used{};
         for(int i=0;i<root->getNumAttributes();++i){
             String attr=root->getAttributeName(i);
             if(attr=="version"||attr=="instrument")continue;
+#ifdef GRANULAR_V2
+            if(attr=="followZone"||attr=="followReady")continue;
+#endif
             int id=attr.substring(5).getIntValue(),c=root->getIntAttribute(attr);
             bool button=false;
 #ifdef GRANULAR_V2
-            button=id>=Tab;
+            button=buttonId(id);
+            int mask=id>=Shared?2:individual(id)?1:3;
+#else
+            int mask=3;
 #endif
             if(attr!="ccMap"+String(id)||!isPositiveAndBelow(id,int(codes.size()))||
-               c<1||c>(button?4096:2048)||(c<=2048&&(c-1)%128>=120)||used[c])return false;
-            used[c]=true;
+               c<1||c>(button?4096:2048)||(c<=2048&&(c-1)%128>=120)||(used[c]&mask))return false;
+            used[c]|=mask;
         }
         read(*root);return true;
     }
     bool mapped(int key)const{
+#ifdef GRANULAR_V2
+        bool linked=follow;
+        for(int id=0;id<Slots;++id)if(enabled(id,linked)&&codes[id]==key)return true;
+#else
         for(auto& c:codes)if(c.load()==key)return true;
+#endif
         return false;
     }
     static int keyOf(MidiMessageMetadata e){
@@ -70,15 +81,23 @@ struct DialLearn {
         }
     }
     void write(XmlElement& xml)const{
+#ifdef GRANULAR_V2
+        xml.setAttribute("followZone",follow.load());
+        xml.setAttribute("followReady",initialised.load());
+#endif
         for(int i=0;i<int(codes.size());++i)
             if(int c=codes[i])xml.setAttribute("ccMap"+String(i),c);
     }
     void read(const XmlElement& xml){
+#ifdef GRANULAR_V2
+        follow=xml.getBoolAttribute("followZone");
+        initialised=follow.load()||xml.getBoolAttribute("followReady");
+#endif
         target=-1;
         for(int i=0;i<int(codes.size());++i){
             int c=xml.getIntAttribute("ccMap"+String(i));
 #ifdef GRANULAR_V2
-            if(i>=Tab&&c>2048&&c<=4096){codes[i]=c;continue;}
+            if(buttonId(i)&&c>2048&&c<=4096){codes[i]=c;continue;}
 #endif
             codes[i]=(c>0&&c<=2048&&(c-1)%128<120)?c:0;
         }
@@ -138,9 +157,15 @@ struct DialLearn {
             for(Component* c:std::array<Component*,3>{&info,&clear,&cancel}){
                 panel.addAndMakeVisible(c);c->toFront(false);
             }
-            int code=map.codes[armed]-1;
+#ifdef GRANULAR_V2
+            armed=map.slot(armed);
+            if(armed>=Shared)name=(ru?String::fromUTF8("Зона • "):String("Active / "))+sharedName(armed);
+            bool button=buttonId(armed);
+#else
             bool button=name.isNotEmpty();
-            String title="MIDI Learn   "+(button?name:owner.getParameters()[armed]->getName(24));
+#endif
+            int code=map.codes[armed]-1;
+            String title="MIDI Learn   "+(name.isNotEmpty()?name:owner.getParameters()[armed]->getName(24));
             if(code>=0)title+="   Ch "+String((code%2048)/128+1)+(code>=2048?" Note ":" CC ")+String(code%128);
             info.setText(title+(button?"   Note / CC...":(ru?String::fromUTF8("   Жду CC…"):"   Move CC...")),dontSendNotification);
             clear.setEnabled(code>=0);

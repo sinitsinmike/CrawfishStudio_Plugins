@@ -58,3 +58,7 @@ Profiles are under ~/Documents/Crawfish Studio/MIDI Maps/<instrument name>/. Men
 ### Granular V2 playheads (B57)
 
 The waveform shows the current read positions of live grains at 30 Hz. Colours match the zone pads. Overlapping positions in a zone share one pixel. Increase Spread or zoom in to separate nearby positions. Very short grains may fall between frames. The editor reads the most recent available block snapshot without blocking audio.
+
+### Granular V2 MIDI Mode (B58)
+
+Settings → MIDI Mode → Follow Selected Zone lets one bank of eight CC knobs and three switches (Reverse grain, Mute, Solo) control whichever zone is selected, including in Layer mode. Each zone retains its own sound values. The first switch copies the selected zone's assignments. Learn on any zone to change the shared mapping. Per Zone restores independent assignments and remains the default for older projects. Master Level, ADSR, zone selection and Layer stay global. Assigning a CC to a global control reserves it in both modes. Profiles and saved sessions store both sets of assignments and the selected mode. Clear MIDI Map clears global and currently active mappings.

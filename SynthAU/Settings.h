@@ -43,6 +43,7 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
     }
     String name(int id)const{
 #ifdef GRANULAR_V2
+        if(id>=DialLearn::Shared)return tr("Выбранная зона / ","Selected / ")+DialLearn::sharedName(id);
         if(id>=DialLearn::Tab){
             if(id<DialLearn::Layer)return tr("Зона ","Zone ")+String(id-DialLearn::Tab+1);
             if(id==DialLearn::Layer)return "Layer";
@@ -60,6 +61,9 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
     PopupMenu assignments(bool mappedOnly){
         PopupMenu list;
         for(int id=0;id<int(ui.map.codes.size());++id){
+#ifdef GRANULAR_V2
+            if(!DialLearn::enabled(id,ui.map.follow))continue;
+#endif
             int code=ui.map.codes[id]-1;
             if(mappedOnly&&code<0)continue;
             String label=name(id);
@@ -89,6 +93,12 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
             m.addItem(6,tr("Аудио и MIDI-устройства…","Audio & MIDI Devices…"),crawfishDevices!=nullptr);
             m.addSeparator();
         }
+#ifdef GRANULAR_V2
+        PopupMenu mode;
+        mode.addItem(12,tr("Каждая зона отдельно","Per Zone"),true,!ui.map.follow);
+        mode.addItem(13,tr("Следовать за выбранной зоной","Follow Selected Zone"),true,ui.map.follow);
+        m.addSubMenu(tr("Режим MIDI","MIDI Mode"),mode);
+#endif
         m.addSubMenu(tr("MIDI-обучение","MIDI Learn"),assignments(false));
         m.addSubMenu(tr("Назначения MIDI","MIDI Mapping"),assignments(true));
         m.addSeparator();files(m);
@@ -112,6 +122,14 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
     }
     void menuItemSelected(int id,int)override{
         auto folder=DialLearn::folder();
+#ifdef GRANULAR_V2
+        if(id==12||id==13){
+            ui.finish();
+            auto* selected=static_cast<AudioParameterInt*>(ui.owner.getParameters()[DialLearn::Selected]);
+            ui.map.selectMode(id==13,selected->get()-1);
+            ui.finish();menuItemsChanged();return;
+        }
+#endif
         if(id>=2000){ui.map.codes[id-2000]=0;ui.finish();return;}
         if(id>=1000){
             ui.finish();ui.pressed=id-1000;
@@ -139,7 +157,16 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
         if(id==9)AlertWindow::showOkCancelBox(MessageBoxIconType::QuestionIcon,"MIDI",
             tr("Очистить назначения этого экземпляра?","Clear mappings for this instance?"),tr("Очистить","Clear"),tr("Отмена","Cancel"),nullptr,
             ModalCallbackFunction::create([safe=Safe(this)](int ok){
-                if(ok&&safe){for(auto& c:safe->ui.map.codes)c=0;safe->ui.finish();}
+                if(ok&&safe){
+                    auto& map=safe->ui.map;
+                    for(int i=0;i<int(map.codes.size());i++){
+#ifdef GRANULAR_V2
+                        if(!DialLearn::enabled(i,map.follow))continue;
+#endif
+                        map.codes[i]=0;
+                    }
+                    safe->ui.finish();
+                }
             }));
         if(id==10||id==11){
             ui.ru=id==10;translate();

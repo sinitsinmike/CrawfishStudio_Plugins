@@ -7,7 +7,7 @@ target_compile_definitions(CrawfishModules INTERFACE "$<TARGET_PROPERTY:Crawfish
 function(instrument name code mode display)
     set(icon_args BUILD_VERSION 56)
     if(name STREQUAL "GranularV2")
-        set(icon_args BUILD_VERSION 57 ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/../assets/Granular.png" VERSION 2.0.0)
+        set(icon_args BUILD_VERSION 58 ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/../assets/Granular.png" VERSION 2.0.0)
     elseif(name STREQUAL "Granular" OR name STREQUAL "PRA32U")
         set(icon_args BUILD_VERSION 56 ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/../assets/${name}.png")
     endif()
