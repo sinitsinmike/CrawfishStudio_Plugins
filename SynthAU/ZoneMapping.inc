@@ -1,13 +1,13 @@
 // Keep B57 parameter and action IDs stable. The extra slots store a separate
 // set of eight dials and three switches for the selected zone.
-enum {Selected=3,FirstDial=5,Stride=14,Shared=Count,SharedFlag=Shared+8,Slots=SharedFlag+3};
+enum {Play=126,Stop=127,Selected=3,FirstDial=5,Stride=14,Shared=Count,SharedFlag=Shared+8,Slots=SharedFlag+3};
 std::array<std::atomic<int>,Slots> codes{};
 std::atomic<bool> follow{false},initialised{false};
 static bool individual(int id){
     return (id>=FirstDial&&id<FirstDial+8*Stride&&(id-FirstDial)%Stride<8)
         || (id>=Flag&&id<Fit);
 }
-static bool buttonId(int id){return (id>=Tab&&id<Shared)||id>=SharedFlag;}
+static bool buttonId(int id){return (id>=Play&&id<Shared)||id>=SharedFlag;}
 static bool enabled(int id,bool linked){
     return id>=Shared?linked:!linked||!individual(id);
 }

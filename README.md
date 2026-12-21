@@ -62,3 +62,9 @@ The waveform shows the current read positions of live grains at 30 Hz. Colours m
 ### Granular V2 MIDI Mode (B58)
 
 Settings → MIDI Mode → Follow Selected Zone lets one bank of eight CC knobs and three switches (Reverse grain, Mute, Solo) control whichever zone is selected, including in Layer mode. Each zone retains its own sound values. The first switch copies the selected zone's assignments. Learn on any zone to change the shared mapping. Per Zone restores independent assignments and remains the default for older projects. Master Level, ADSR, zone selection and Layer stay global. Assigning a CC to a global control reserves it in both modes. Profiles and saved sessions store both sets of assignments and the selected mode. Clear MIDI Map clears global and currently active mappings.
+
+### Granular V2 audition (B59)
+
+Play holds the note set in Settings → Play Note (C4 / MIDI 60 initially). Choose another octave and note during playback to retune. This base note is stored with instrument state. Pitch transposes each zone independently by up to 24 semitones either way. Stop fades the audition voice without silencing external notes. Both buttons accept MIDI Learn. In AU the host must be processing audio.
+
+Show or hide Virtual Keyboard in View on macOS standalone, or Settings → View in AU. Standalone opens with keys visible, AU with keys hidden.

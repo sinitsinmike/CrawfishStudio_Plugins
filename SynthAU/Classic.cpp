@@ -34,13 +34,18 @@ struct Instrument final : AudioProcessor {
     AudioParameterInt *firstTune=nullptr,*subTune=nullptr;
     AudioParameterChoice* shape[3]{};
     struct Voice { int key=-1; double age=0,hz=0; float velocity=0,env=0; bool down=false; double elapsed=0; float atOff=0; };
+#ifndef GRANULAR_V2
     std::array<Voice,24> voices{};
-#ifdef GRANULAR_V2
+#else
+    // The last slot belongs to the local transport, outside the MIDI note range.
+    std::array<Voice,25> voices{};
+    std::atomic<bool> audition{false};
+    std::atomic<int> playNote{60};
     // Single producer, single UI reader. Drop a frame rather than wait for the reader.
     struct GrainFrame {
         Mix mix;
         struct Note {double age,hz;};
-        Note notes[24];
+        Note notes[25];
         int count=0,frames=0;
     } displayFrame{};
     enum FrameState { Empty,Writing,Ready,Reading };
@@ -112,13 +117,24 @@ struct Instrument final : AudioProcessor {
     }
     void prepareToPlay(double,int)override{reset();}
     void releaseResources()override{}
-    void reset()override{voices={};}
+    void reset()override{
+        voices={};
+#ifdef GRANULAR_V2
+        audition=false;
+#endif
+    }
     void processBlock(AudioBuffer<float>& buffer,MidiBuffer& midi)override{
         ScopedNoDenormals guard;
-        if(juce::JUCEApplicationBase::isStandaloneApp())keys.processNextMidiBuffer(midi,0,buffer.getNumSamples(),true);
 #ifdef GRANULAR_V2
+        keys.processNextMidiBuffer(midi,0,buffer.getNumSamples(),true);
         processLearn(midi);
+        auto& local=voices.back();
+        if(audition){
+            auto pitch=MidiMessage::getMidiNoteInHertz(playNote.load());
+            if(!local.down||local.hz!=pitch)local={128,0,pitch,.8f,0,true};
+        }else local.down=false;
 #else
+        if(juce::JUCEApplicationBase::isStandaloneApp())keys.processNextMidiBuffer(midi,0,buffer.getNumSamples(),true);
         learn.process(*this,midi);
 #endif
         buffer.clear();
@@ -150,6 +166,10 @@ struct Instrument final : AudioProcessor {
                     else{
                         if(v.elapsed==0)v.atOff=v.env;
                         v.elapsed+=1/rate;
+#ifdef GRANULAR_V2
+                        if(v.key==128)v.env=v.atOff*float(1-v.elapsed/.008);
+                        else
+#endif
                         v.env=float(patch.releasedLevel(v.atOff,v.elapsed));
                         if(v.env<=0){v={};break;}
                     }
@@ -175,7 +195,7 @@ struct Instrument final : AudioProcessor {
             if(event.numBytes>3)continue;
             auto m=event.getMessage();
             if(m.isAllSoundOff()){reset();continue;}
-            if(m.isAllNotesOff()){for(auto& v:voices)v.down=false;continue;}
+            if(m.isAllNotesOff()){for(auto& v:voices)if(v.key!=128)v.down=false;continue;}
             if(!m.isNoteOnOrOff())continue;
             int key=m.getNoteNumber();
 #ifdef GRANULAR_V2
@@ -185,6 +205,9 @@ struct Instrument final : AudioProcessor {
             if(m.isNoteOn()){
                 auto* pick=&voices.front();
                 for(auto& v:voices){
+#ifdef GRANULAR_V2
+                    if(&v==&voices.back())break;
+#endif
                     if(v.key<0){pick=&v;break;}
                     if(v.env<pick->env||(v.env==pick->env&&v.age>pick->age))pick=&v;
                 }
@@ -223,6 +246,9 @@ struct Instrument final : AudioProcessor {
     }
     void getStateInformation(MemoryBlock& dest)override{
         XmlElement xml("Crawfish");
+#ifdef GRANULAR_V2
+        xml.setAttribute("playNote",playNote.load());
+#endif
         if(ENGINE==1)xml.setAttribute("oscVersion",2);
         Slot snapshot;
         {ScopedLock guard(getCallbackLock());snapshot=patch;}
@@ -234,6 +260,9 @@ struct Instrument final : AudioProcessor {
     void setStateInformation(const void* data,int bytes)override{
         auto xml=getXmlFromBinary(data,bytes);
         if(!xml||!xml->hasTagName("Crawfish"))return;
+#ifdef GRANULAR_V2
+        playNote=jlimit(0,127,xml->getIntAttribute("playNote",60));
+#endif
         learn.read(*xml);
         Slot next;
         if(!next.load(*xml))return;
@@ -295,13 +324,15 @@ struct Instrument final : AudioProcessor {
             }
             finishLayout();
 #ifdef GRANULAR_V2
-            if(keyboard)learnUI.bindButton(full,DialLearn::Full);
+            if(settings.standalone)learnUI.bindButton(full,DialLearn::Full);
+            learnUI.bindButton(play,DialLearn::Play);
+            learnUI.bindButton(stop,DialLearn::Stop);
             synth.learn.editorOpen=true;
             startTimerHz(30);
 #endif
         }
 #ifdef GRANULAR_V2
-        ~Editor()override{synth.learn.editorOpen=false;synth.learn.pending=0;}
+        ~Editor()override{synth.audition=false;synth.learn.editorOpen=false;synth.learn.pending=0;}
         void dispatchButtons(){
             auto bits=synth.learn.pending.exchange(0);
             if(!bits)return;
@@ -316,11 +347,16 @@ struct Instrument final : AudioProcessor {
             panel.timerCallback();
             run(DialLearn::Fit,panel.fit);run(DialLearn::Draw,panel.draw);
             run(DialLearn::Clear,panel.clear);run(DialLearn::Load,panel.load);
-            if(keyboard)run(DialLearn::Full,full);
+            if(settings.standalone)run(DialLearn::Full,full);
         }
 #endif
         void timerCallback()override{
 #ifdef GRANULAR_V2
+            if(displayPitch!=synth.playNote.load()){
+                displayPitch=synth.playNote;
+                play.setButtonText(String::fromUTF8("▶ Play  ")+SynthSettings::noteLabel(displayPitch));
+            }
+            play.setToggleState(synth.audition,dontSendNotification);
             dispatchButtons();
 #endif
             Slot current;

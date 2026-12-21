@@ -7,6 +7,12 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
     bool standalone;
     std::unique_ptr<FileChooser> chooser;
     std::function<void()> fullscreen;
+#ifdef GRANULAR_V2
+    std::function<void()> toggleKeyboard;
+    bool keyboardVisible=false;
+    std::atomic<int>* pitch=nullptr;
+    static String noteLabel(int n){return MidiMessage::getMidiNoteName(n,true,true,4);}
+#endif
     using Safe=Component::SafePointer<SynthSettings>;
     String tr(const char* ru,const char* en)const{return String::fromUTF8(ui.ru?ru:en);}
     static File preference(){return DialLearn::folder().getChildFile("language.txt");}
@@ -43,6 +49,8 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
     }
     String name(int id)const{
 #ifdef GRANULAR_V2
+        if(id==DialLearn::Play)return "Play";
+        if(id==DialLearn::Stop)return "Stop";
         if(id>=DialLearn::Shared)return tr("Выбранная зона / ","Selected / ")+DialLearn::sharedName(id);
         if(id>=DialLearn::Tab){
             if(id<DialLearn::Layer)return tr("Зона ","Zone ")+String(id-DialLearn::Tab+1);
@@ -87,13 +95,32 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
     PopupMenu getMenuForIndex(int index,const String&)override{
         PopupMenu m;
         if(index==0){files(m);return m;}
-        if(index==1){m.addItem(4,tr("Полный экран","Toggle Full Screen"));return m;}
+        if(index==1){
+#ifdef GRANULAR_V2
+            m.addItem(14,tr("Виртуальная клавиатура","Virtual Keyboard"),true,keyboardVisible);
+#endif
+            if(standalone)m.addItem(4,tr("Полный экран","Toggle Full Screen"));
+            return m;
+        }
         if(index==3){m.addItem(5,tr("Как назначить MIDI","MIDI Learn Guide"));return m;}
         if(standalone){
             m.addItem(6,tr("Аудио и MIDI-устройства…","Audio & MIDI Devices…"),crawfishDevices!=nullptr);
             m.addSeparator();
         }
 #ifdef GRANULAR_V2
+        if(!standalone)m.addSubMenu(tr("Вид","View"),getMenuForIndex(1,{}));
+        if(pitch){
+            PopupMenu notes;
+            int current=pitch->load();
+            for(int first=0;first<128;first+=12){
+                PopupMenu octave;
+                int last=jmin(first+11,127);
+                for(int k=first;k<=last;k++)
+                    octave.addItem(300+k,noteLabel(k)+"   (MIDI "+String(k)+")",true,k==current);
+                notes.addSubMenu(noteLabel(first)+" - "+noteLabel(last),octave,true,Image(),current>=first&&current<=last);
+            }
+            m.addSubMenu(tr("Нота Play","Play Note")+"   "+noteLabel(current),notes);
+        }
         PopupMenu mode;
         mode.addItem(12,tr("Каждая зона отдельно","Per Zone"),true,!ui.map.follow);
         mode.addItem(13,tr("Следовать за выбранной зоной","Follow Selected Zone"),true,ui.map.follow);
@@ -123,6 +150,12 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
     void menuItemSelected(int id,int)override{
         auto folder=DialLearn::folder();
 #ifdef GRANULAR_V2
+        if(id>=300&&id<=427&&pitch){
+            pitch->store(id-300);
+            ui.owner.updateHostDisplay(AudioProcessor::ChangeDetails{}.withNonParameterStateChanged(true));
+            menuItemsChanged();return;
+        }
+        if(id==14&&toggleKeyboard){toggleKeyboard();menuItemsChanged();return;}
         if(id==12||id==13){
             ui.finish();
             auto* selected=static_cast<AudioParameterInt*>(ui.owner.getParameters()[DialLearn::Selected]);
@@ -133,7 +166,7 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
         if(id>=2000){ui.map.codes[id-2000]=0;ui.finish();return;}
         if(id>=1000){
             ui.finish();ui.pressed=id-1000;
-            ui.arm(ui.pressed>=128?name(ui.pressed):String());return;
+            ui.arm(ui.pressed>=ui.owner.getParameters().size()?name(ui.pressed):String());return;
         }
         if(id==1||id==2||id==3){
             if(folder.createDirectory().failed()){message(tr("Нет доступа к папке","Cannot open folder"));return;}

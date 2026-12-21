@@ -111,7 +111,9 @@ void processLearn(const MidiBuffer& midi){
         for(int slot=0;slot<DialLearn::Slots;++slot){
             if(learn.codes[slot]!=code||!DialLearn::enabled(slot,linked))continue;
             int id=DialLearn::destination(slot,selected->get()-1);
-            if(id<DialLearn::Tab){
+            if(id==DialLearn::Play||id==DialLearn::Stop){
+                if(press)audition=id==DialLearn::Play;
+            }else if(id<DialLearn::Tab){
                 if(!note&&id<getParameters().size())getParameters()[id]->setValueNotifyingHost(e.data[2]/127.f);
             }else if(press){
                 if(id<DialLearn::Layer)*selected=id-DialLearn::Tab+1;

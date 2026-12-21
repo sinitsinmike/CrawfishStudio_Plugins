@@ -162,6 +162,33 @@ int main(){
     std::printf("4 voices x 2 zones 48k/64 audio ms per second: off %.3f, on %.3f\n",off/6,on/6);
     synth.reset();synth.processBlock(small,midi);panel.readGrains();
     if(panel.frame.count)return 33;
+    if(synth.playNote!=60||editor.settings.noteLabel(60)!="C4")return 34;
+    editor.settings.menuItemSelected(14,1);
+    if(!editor.keyboard||!editor.keyboard->isVisible())return 35;
+    editor.play.onClick();
+    synth.processBlock(output,midi);
+    if(!synth.voices.back().down||output.getMagnitude(0,512)<.00001f)return 36;
+    editor.settings.menuItemSelected(369,2);
+    synth.processBlock(output,midi);editor.timerCallback();
+    if(synth.voices.back().hz!=440||!editor.play.getButtonText().contains("A4"))return 37;
+    FileOutputStream shot59(dir.getChildFile("Play.png"));
+    shot59.setPosition(0);shot59.truncate();
+    PNGImageFormat().writeImageToStream(editor.createComponentSnapshot(editor.getLocalBounds()),shot59);
+    editor.stop.onClick();synth.processBlock(output,midi);
+    if(synth.voices.back().key!=-1)return 38;
+    synth.keys.noteOn(1,65,.8f);synth.processBlock(output,midi);
+    if(synth.voices[0].key!=65)return 39;
+    synth.keys.noteOff(1,65,0.f);synth.processBlock(output,midi);
+    editor.settings.menuItemSelected(14,1);
+    if(editor.keyboard)return 40;
+    editor.settings.menuItemSelected(1000+DialLearn::Play,2);
+    send(MidiMessage::noteOn(3,33,.9f));editor.learnUI.timerCallback();
+    if(synth.audition)return 41;
+    send(MidiMessage::noteOff(3,33));send(MidiMessage::noteOn(3,33,.9f));
+    if(!synth.audition)return 42;
+    synth.getStateInformation(state);synth.playNote=60;
+    synth.setStateInformation(state.getData(),int(state.getSize()));
+    if(synth.playNote!=69||synth.learn.codes[DialLearn::Play]!=2338)return 43;
 #endif
     std::puts("Granular preview checks passed");
 }
