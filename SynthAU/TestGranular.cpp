@@ -112,9 +112,56 @@ int main(){
     send(cc(127));send(cc(0));
     if(!synth.layer->get())return 29;
     panel.tabs[1].onClick();panel.flags[1].onClick();
+    synth.reset();
+    for(int i=0;i<2;i++){
+        auto z=synth.zones[i];
+        *z[Instrument::Solo]=0;*z[Instrument::Mute]=0;
+        *z[Instrument::Spread]=65;*z[Instrument::Position]=50;
+        *z[Instrument::Size]=100;*z[Instrument::Density]=40;
+    }
+    *synth.layer=1;
+    ui.open(dir.getChildFile("short.wav"));
+    editor.timerCallback();
+    synth.watchGrains=true;
+    send(MidiMessage::noteOn(1,65,.8f));
+    for(int i=0;i<12;i++)synth.processBlock(output,midi);
+    panel.readGrains();panel.timerCallback();
+    if(panel.frame.count!=1||panel.frame.mix.count!=2)return 30;
+    int marks=0;
+    for(int i=0;i<2;i++){
+        auto note=panel.frame.notes[0];
+        panel.frame.mix.zones[i].grains(note.age,note.hz,[&](double,double){++marks;});
+    }
+    if(marks!=8)return 31;
     FileOutputStream shot(dir.getChildFile("V2.png"));
     shot.setPosition(0);shot.truncate();
     PNGImageFormat().writeImageToStream(panel.createComponentSnapshot(panel.getLocalBounds()),shot);
+    Image surface(Image::ARGB,900,604,true);
+    Graphics graphics(surface);
+    double start=Time::getMillisecondCounterHiRes();
+    for(int i=0;i<240;i++)panel.paintGrains(graphics);
+    std::printf("8 marks: %.4f ms/frame (software overlay)\n",(Time::getMillisecondCounterHiRes()-start)/240);
+    AudioBuffer<float> small(2,64);
+    auto bench=[&](bool enabled){
+        synth.reset();synth.watchGrains=enabled;
+        for(int key=60;key<64;key++)midi.addEvent(MidiMessage::noteOn(1,key,.75f),0);
+        double time=Time::getMillisecondCounterHiRes();
+        for(int i=0;i<750;i++)synth.processBlock(small,midi);
+        return Time::getMillisecondCounterHiRes()-time;
+    };
+    double off=0,on=0;
+    bench(false);bench(true);
+    for(int i=0;i<6;i++){
+        if(i%2){on+=bench(true);off+=bench(false);}
+        else{off+=bench(false);on+=bench(true);}
+    }
+    auto reference=small;
+    bench(true);
+    for(int c=0;c<2;c++)for(int k=0;k<64;k++)
+        if(reference.getSample(c,k)!=small.getSample(c,k))return 32;
+    std::printf("4 voices x 2 zones 48k/64 audio ms per second: off %.3f, on %.3f\n",off/6,on/6);
+    synth.reset();synth.processBlock(small,midi);panel.readGrains();
+    if(panel.frame.count)return 33;
 #endif
     std::puts("Granular preview checks passed");
 }

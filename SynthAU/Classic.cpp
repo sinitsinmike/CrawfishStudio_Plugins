@@ -35,6 +35,31 @@ struct Instrument final : AudioProcessor {
     AudioParameterChoice* shape[3]{};
     struct Voice { int key=-1; double age=0,hz=0; float velocity=0,env=0; bool down=false; double elapsed=0; float atOff=0; };
     std::array<Voice,24> voices{};
+#ifdef GRANULAR_V2
+    // Single producer, single UI reader. Drop a frame rather than wait for the reader.
+    struct GrainFrame {
+        Mix mix;
+        struct Note {double age,hz;};
+        Note notes[24];
+        int count=0,frames=0;
+    } displayFrame{};
+    enum FrameState { Empty,Writing,Ready,Reading };
+    static_assert(std::atomic<FrameState>::is_always_lock_free);
+    std::atomic<FrameState> frameState{Empty};
+    std::atomic<bool> watchGrains{false};
+    void publishGrains(const Mix& mix,double rate){
+        if(!watchGrains.load(std::memory_order_relaxed))return;
+        auto state=frameState.load();
+        if(state==Reading||!frameState.compare_exchange_strong(state,Writing))return;
+        auto& frame=displayFrame;
+        frame.count=0;
+        frame.frames=patch.source?int(patch.source->data.size()):0;
+        for(auto& v:voices)if(v.key>=0&&v.env>0)
+            frame.notes[frame.count++]={jmax(0.,v.age-1/rate),v.hz};
+        if(frame.count)frame.mix=mix;
+        frameState.store(Ready);
+    }
+#endif
     Instrument():AudioProcessor(BusesProperties().withOutput("Output",AudioChannelSet::stereo(),true)){
         auto param=[this](String id,String name,int lo,int hi,int value){
             auto* p=new AudioParameterInt(ParameterID{id,1},name,lo,hi,value);
@@ -168,6 +193,7 @@ struct Instrument final : AudioProcessor {
         }
         render(buffer.getNumSamples());
 #ifdef GRANULAR_V2
+        publishGrains(mix,rate);
         for(int ch=0;ch<buffer.getNumChannels();++ch){
             auto* samples=buffer.getWritePointer(ch);
             for(int i=0;i<buffer.getNumSamples();++i)samples[i]=std::tanh(samples[i]);

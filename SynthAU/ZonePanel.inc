@@ -28,6 +28,59 @@ struct ZonePanel : Component,private Timer {
     int active=-1,drag=0,anchor=0,a=0,b=0,oldA=0,oldB=0;
     double origin=0,width=1;
     Path peaks;
+    GrainFrame frame{};
+    int stale=0;
+    struct Playheads : Timer {
+        ZonePanel& panel;
+        explicit Playheads(ZonePanel& p):panel(p){startTimerHz(30);}
+        void timerCallback()override{
+            auto& s=panel.s;
+            bool visible=panel.isShowing();
+            s.watchGrains.store(visible,std::memory_order_relaxed);
+            if(visible)panel.readGrains();
+        }
+    } playheads{*this};
+    void readGrains(){
+        int previous=frame.count;
+        auto state=Ready;
+        if(s.frameState.compare_exchange_strong(state,Reading)){
+            frame=s.displayFrame;
+            s.frameState.store(Empty);
+            stale=0;
+        }else if(++stale>=5)frame.count=0;
+        if(frame.count||previous)repaint(18,65,W,185);
+    }
+    void paintGrains(Graphics& g){
+        if(!frame.count||!wave.source||frame.frames!=int(wave.source->data.size()))return;
+        // Coalesce only marks that land on the same pixel in the same zone.
+        for(int j=0;j<frame.mix.count;++j){
+            const auto& zone=frame.mix.zones[j];
+            std::array<float,W> pixels{};
+            for(int i=0;i<frame.count;i++){
+                auto note=frame.notes[i];
+                zone.grains(note.age,note.hz,[&](double pos,double u){
+                    int x=int(std::floor(((zone.start+pos)/frame.frames-origin)*W/width));
+                    if(isPositiveAndBelow(x,W))
+                        pixels[x]=jmax(pixels[x],float(4*u*(1-u)));
+                });
+            }
+            auto colour=tint(zone.index);
+            for(int x=0;x<W;x++)if(pixels[x]>0){
+                int cx=x+18;
+                int y=201+6*zone.index;
+                float light=pixels[x];
+                g.setColour(Colours::black.withAlpha(.38f));
+                g.fillRect(cx-1,66,3,133);
+                g.setColour(colour.withAlpha(.48f+.52f*light));
+                g.fillRect(cx,66,1,133);
+                int top=68+zone.index*5;
+                g.fillRect(cx-3,top,7,4);
+                g.setColour(Colours::white);
+                g.fillRect(cx-1,top,3,3);
+                g.fillRect(cx-1,y,3,4);
+            }
+        }
+    }
     Colour tint(int i)const{
         static constexpr uint32_t palette[]={0xff62f0ce,0xffae9aff,0xffffb360,0xff6bcaff,
             0xffff829e,0xffc4ed68,0xffed93ea,0xffffdf86};
@@ -93,7 +146,7 @@ struct ZonePanel : Component,private Timer {
         }
         timerCallback();startTimerHz(12);
     }
-    ~ZonePanel()override{scroll.removeListener(&listener);}
+    ~ZonePanel()override{playheads.stopTimer();s.watchGrains=false;scroll.removeListener(&listener);}
     void connect(DialLearn::UI& ui){
         for(int i=0;i<8;i++)ui.bindButton(tabs[i],DialLearn::Tab+i);
         for(int i=0;i<3;i++)ui.bindButton(flags[i],DialLearn::Flag+i,[this]{return active;});
@@ -181,6 +234,7 @@ struct ZonePanel : Component,private Timer {
                 g.setColour(accent);
                 for(int k:{x,end-2}){g.fillRect(k,65,2,135);g.fillRect(k-3,115,8,36);}
             }
+            paintGrains(g);
         }
         auto time=[&](int n){return String(wave.source?wave.source->data.size()/double(wave.source->hz)*n/scale:0.,3);};
         label(b>a?time(a)+"  -  "+time(b)+" s    /    "+time(b-a)+" s":"Drag on waveform to assign",564,322,318,32,accent,15);

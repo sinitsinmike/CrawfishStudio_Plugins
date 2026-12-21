@@ -54,3 +54,7 @@ Standalone has File, View, Settings and Help on the macOS menu bar. Command-comm
 MIDI Learn selects a target. MIDI Mapping lists existing channel and controller assignments and offers Relearn and Unlearn. Save MIDI Map and Load MIDI Map transfer only assignments, without sample data or sound parameters. Set as Default writes Default.midimap for new instances. Existing sessions restore their saved maps first in priority. Use Load Default to apply the default to an existing instance. Clear MIDI Map affects only the current instance. Profiles are specific to an instrument and shared across its standalone and AU formats when both have access to the same folder.
 
 Profiles are under ~/Documents/Crawfish Studio/MIDI Maps/<instrument name>/. Menu Language selects Russian or English for settings and MIDI Learn. The host and native audio device dialog use their own localization.
+
+### Granular V2 playheads (B57)
+
+The waveform shows the current read positions of live grains at 30 Hz. Colours match the zone pads. Overlapping positions in a zone share one pixel. Increase Spread or zoom in to separate nearby positions. Very short grains may fall between frames. The editor reads the most recent available block snapshot without blocking audio.

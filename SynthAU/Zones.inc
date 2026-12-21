@@ -24,12 +24,13 @@ static void set(Param* p,int n){
     p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(float(n)));p->endChangeGesture();
 }
 struct Region {
-    int start,length,direction,overlap;
+    int start,length,direction,overlap,index;
     double position,density,duration,step,spread,tuning;
     float left,right;
     static double wrap(double x){return x-std::floor(x);}
-    float sample(const CrawSynth::Sample& src,double age,double hz)const{
-        double clock=age*density,total=0;
+    template<class Visit>
+    void grains(double age,double hz,Visit visit)const{
+        double clock=age*density;
         int newest=int(clock);
         for(int i=0;i<overlap&&i<=newest;i++){
             int id=newest-i;
@@ -45,10 +46,16 @@ struct Region {
             if(direction==3)x=noise;
             if(direction==4)x=position;
             double frame=wrap(x+(noise-.5)*spread+seconds*hz*tuning)*length;
+            visit(frame,u);
+        }
+    }
+    float sample(const CrawSynth::Sample& src,double age,double hz)const{
+        double total=0;
+        grains(age,hz,[&](double frame,double u){
             int k=jmin(length-1,int(frame));
             float a=src.data[start+k],b=src.data[start+(k+1==length?0:k+1)];
             total+=(a+(b-a)*(frame-k))*(.5-.5*std::cos(MathConstants<double>::twoPi*u));
-        }
+        });
         return float(total);
     }
 };
@@ -66,7 +73,7 @@ Mix snapshotZones()const{
         int start=offset(Begin),length=offset(End)-start;
         if(length<=0)continue;
         auto& r=m.zones[m.count++];
-        r.start=start;r.length=length;r.direction=p[Direction]->get();
+        r.index=i;r.start=start;r.length=length;r.direction=p[Direction]->get();
         r.duration=.001*p[Size]->get();r.density=p[Density]->get();
         r.overlap=int(std::ceil(r.duration*r.density));
         r.position=.01*p[Position]->get();r.spread=.01*p[Spread]->get();
