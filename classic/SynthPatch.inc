@@ -1,4 +1,6 @@
     struct Slot : CrawSynth {
+        static constexpr int maxBytes=32*1024*1024;
+        static constexpr int maxFrames=16*1024*1024;
         String title;
         std::shared_ptr<const MemoryBlock> wav;
         void factoryWave(){
@@ -10,24 +12,28 @@
             source=wave;title="Factory / Tide";
         }
         bool decode(const MemoryBlock& bytes){
-            if(bytes.getSize()>512*1024)return false;
+            if(bytes.getSize()>maxBytes)return false;
             WavAudioFormat format;
             std::unique_ptr<AudioFormatReader> reader(format.createReaderFor(new MemoryInputStream(bytes,false),true));
             if(!reader){
                 AiffAudioFormat aiff;
                 reader.reset(aiff.createReaderFor(new MemoryInputStream(bytes,false),true));
             }
-            if(!reader||reader->lengthInSamples<256||reader->lengthInSamples>262144||
+            if(!reader||reader->lengthInSamples<256||reader->lengthInSamples>maxFrames||
                reader->numChannels<1||reader->numChannels>2||!(reader->sampleRate>=8000&&reader->sampleRate<=192000))return false;
             int n=int(reader->lengthInSamples);
-            AudioBuffer<float> b(2,n);
-            if(!reader->read(&b,0,n,0,true,true))return false;
             auto s=std::make_shared<Sample>();
             s->hz=reader->sampleRate;
-            for(int i=0;i<n;++i){
-                float v=(b.getSample(0,i)+b.getSample(int(reader->numChannels)-1,i))*.5f;
-                if(!std::isfinite(v))return false;
-                s->data.push_back(jlimit(-1.f,1.f,v));
+            s->data.reserve(n);
+            AudioBuffer<float> b(2,8192);
+            for(int offset=0;offset<n;offset+=8192){
+                int frames=jmin(8192,n-offset);
+                if(!reader->read(&b,0,frames,offset,true,true))return false;
+                for(int i=0;i<frames;++i){
+                    float v=(b.getSample(0,i)+b.getSample(int(reader->numChannels)-1,i))*.5f;
+                    if(!std::isfinite(v))return false;
+                    s->data.push_back(jlimit(-1.f,1.f,v));
+                }
             }
             source=s;wav=std::make_shared<MemoryBlock>(bytes);
             return true;
@@ -53,7 +59,7 @@
             if(row.hasAttribute("waveData")){
                 MemoryOutputStream bytes;
                 auto data=row.getStringAttribute("waveData");
-                if(data.length()>700000||!Base64::convertFromBase64(bytes,data)||!decode(bytes.getMemoryBlock()))return false;
+                if(data.length()>4*((maxBytes+2)/3)||!Base64::convertFromBase64(bytes,data)||!decode(bytes.getMemoryBlock()))return false;
                 title=row.getStringAttribute("waveName").substring(0,80);
             }
             if(!source&&row.getBoolAttribute("factoryWave"))factoryWave();

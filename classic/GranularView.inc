@@ -1,6 +1,8 @@
     // Slow C4 preview. Runs only on the message thread, independently of audio playback.
     static constexpr int granularHeight=456;
     std::unique_ptr<Slider::ScopedDragNotification> scrub;
+    std::weak_ptr<const CrawSynth::Sample> plotted;
+    std::vector<std::pair<float,float>> extrema;
     double previewAge=0;
     bool russian=false;
     void localiseGranular(){
@@ -72,11 +74,17 @@
             for(int i=-1;i<=1;i++)
                 g.fillRect(cursor+i*cols-cols*wave.spread*.01f,94.f,cols*wave.spread*.02f,116.f);
             g.setGradientFill(ColourGradient(accent,30,152,mint,float(w-30),152,false));
-            for(int i=0;i<cols;i++){
-                int a=i*n/cols,b=jmax(a+1,(i+1)*n/cols);
-                auto peaks=std::minmax_element(data.begin()+a,data.begin()+b);
-                g.drawVerticalLine(30+i,128.5f-33*(*peaks.second),129.5f-33*(*peaks.first));
+            if(plotted.lock()!=wave.source||int(extrema.size())!=cols){
+                plotted=wave.source;
+                extrema.resize(cols);
+                for(int i=0;i<cols;i++){
+                    int a=int(int64(i)*n/cols),b=jmax(a+1,int(int64(i+1)*n/cols));
+                    auto peaks=std::minmax_element(data.begin()+a,data.begin()+b);
+                    extrema[i]={*peaks.first,*peaks.second};
+                }
             }
+            for(int i=0;i<cols;i++)
+                g.drawVerticalLine(30+i,128.5f-33*extrema[i].second,129.5f-33*extrema[i].first);
             g.setColour(Colour(0xff282e43));g.drawHorizontalLine(164,30,30+cols);
             double tick=previewAge*4000/wave.duration;
             for(int j=0;j<4;j++){
