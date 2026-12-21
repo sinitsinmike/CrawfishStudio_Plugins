@@ -46,3 +46,11 @@ All eight zones reference one source. Replacing it keeps relative zone positions
 * High densities, long grains and layered chords increase CPU use.
 
 After building both AU targets, run `python3 test-granular.py arm64` and `python3 test-granular.py arm64 v2`.
+
+### Shared settings (B56, macOS)
+
+Standalone has File, View, Settings and Help on the macOS menu bar. Command-comma opens the settings popup when the editor has focus. Audio and MIDI devices share one dialog. AU uses the Settings button and leaves device selection to the host.
+
+MIDI Learn selects a target. MIDI Mapping lists existing channel and controller assignments and offers Relearn and Unlearn. Save MIDI Map and Load MIDI Map transfer only assignments, without sample data or sound parameters. Set as Default writes Default.midimap for new instances. Existing sessions restore their saved maps first in priority. Use Load Default to apply the default to an existing instance. Clear MIDI Map affects only the current instance. Profiles are specific to an instrument and shared across its standalone and AU formats when both have access to the same folder.
+
+Profiles are under ~/Documents/Crawfish Studio/MIDI Maps/<instrument name>/. Menu Language selects Russian or English for settings and MIDI Learn. The host and native audio device dialog use their own localization.

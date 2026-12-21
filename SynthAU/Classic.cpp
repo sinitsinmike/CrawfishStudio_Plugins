@@ -10,6 +10,7 @@ using PanelButton=LearnButton;
 using PanelButton=TextButton;
 #endif
 #include "DialLearn.h"
+#include "Settings.h"
 #include "../classic/SynthPanel.h"
 namespace {
 #include "../classic/SynthPatch.inc"

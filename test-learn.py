@@ -11,4 +11,4 @@ def test(target):
     sp.run(args+['-O0','../../SynthAU/TestLearn.cpp','-o',exe]+libs,check=True)
     sp.run(['arch','-'+a,'./'+exe],check=True)
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
-    list(pool.map(test,['Analog','Wavetable','Granular','PRA32U','PicoSynth']))
+    list(pool.map(test,['Analog','Wavetable','Granular','GranularV2','PRA32U','PicoSynth']))

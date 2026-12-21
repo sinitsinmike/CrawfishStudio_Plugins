@@ -4,6 +4,7 @@
 #include "../CrawSynth.h"
 using namespace juce;
 #include "DialLearn.h"
+#include "Settings.h"
 #include "../SynthPanel.h"
 
 #include "../SynthPatch.inc"

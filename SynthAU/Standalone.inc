@@ -3,6 +3,7 @@
 #else
         TextButton full{"Full screen"};
 #endif
+        SynthSettings settings{learnUI,*this};
         int baseWidth=0,baseHeight=0;
         void finishLayout(){
             baseWidth=panel.getWidth();baseHeight=panel.getHeight();
@@ -17,11 +18,14 @@
                 };
                 addAndMakeVisible(full);
             }
-            setSize(baseWidth,baseHeight+(keyboard?106:0));
+            settings.fullscreen=full.onClick;
+            addAndMakeVisible(settings);
+            setSize(baseWidth,baseHeight+(keyboard?106:32));
         }
         void paint(Graphics& g)override{g.fillAll(Colour(0xff10161d));}
         void resized()override{
-            if(!keyboard){panel.setBounds(getLocalBounds());return;}
+            settings.setBounds(getWidth()-(keyboard?260:140),2,136,26);
+            if(!keyboard){panel.setBounds(getLocalBounds().withTrimmedTop(32));return;}
             if(!baseWidth)return;
             auto r=getLocalBounds();
             full.setBounds(r.removeFromTop(30).removeFromRight(120).reduced(4,2));

@@ -11,7 +11,43 @@ struct DialLearn {
     std::array<std::atomic<int>,128> codes{};
 #endif
     std::atomic<int> target{-1};
-    DialLearn(){for(auto& c:codes)c=0;}
+    static File folder(){
+        return File::getSpecialLocation(File::userDocumentsDirectory)
+            .getChildFile("Crawfish Studio/MIDI Maps").getChildFile(JucePlugin_Name);
+    }
+    static File defaults(){return folder().getChildFile("Default.midimap");}
+    DialLearn(){
+        for(auto& c:codes)c=0;
+        if(defaults().existsAsFile())loadProfile(defaults());
+    }
+    bool saveProfile(File file)const{
+        XmlElement root("CrawfishMidiMap");
+        root.setAttribute("instrument",JucePlugin_Name);
+        root.setAttribute("version",1);
+        write(root);
+        return file.getParentDirectory().createDirectory().wasOk()&&root.writeTo(file);
+    }
+    bool loadProfile(File file){
+        if(file.getSize()>65536)return false;
+        auto root=XmlDocument::parse(file);
+        if(!root||!root->hasTagName("CrawfishMidiMap")||
+           root->getStringAttribute("instrument")!=JucePlugin_Name||
+           root->getIntAttribute("version")!=1)return false;
+        std::array<bool,4097> used{};
+        for(int i=0;i<root->getNumAttributes();++i){
+            String attr=root->getAttributeName(i);
+            if(attr=="version"||attr=="instrument")continue;
+            int id=attr.substring(5).getIntValue(),c=root->getIntAttribute(attr);
+            bool button=false;
+#ifdef GRANULAR_V2
+            button=id>=Tab;
+#endif
+            if(attr!="ccMap"+String(id)||!isPositiveAndBelow(id,int(codes.size()))||
+               c<1||c>(button?4096:2048)||(c<=2048&&(c-1)%128>=120)||used[c])return false;
+            used[c]=true;
+        }
+        read(*root);return true;
+    }
     bool mapped(int key)const{
         for(auto& c:codes)if(c.load()==key)return true;
         return false;
