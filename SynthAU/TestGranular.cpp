@@ -35,5 +35,38 @@ int main(){
     if(synth.patch.source->data.size()!=1200000)return 9;
     ui.open(dir.getChildFile("song.wav"));
     if(!ui.load(true,false)||synth.patch.source->data.size()!=9600000)return 10;
+#ifdef GRANULAR_V2
+    Instrument::Editor editor(synth);
+    auto& panel=editor.panel;
+    auto mouse=[&](int x,int start){
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(),Point<float>(x,120),
+            ModifierKeys::leftButtonModifier,1,0,0,0,0,&panel,&panel,Time::getCurrentTime(),
+            Point<float>(start,120),Time::getCurrentTime(),1,x!=start);
+    };
+    panel.tabs[1].onClick();
+    panel.mouseDown(mouse(234,234));
+    panel.mouseDrag(mouse(450,234));
+    if(synth.snapshotZones().count)return 11;
+    panel.mouseUp(mouse(450,234));
+    if(panel.a!=250000||panel.b!=500000)return 12;
+    panel.mouseDown(mouse(450,450));panel.mouseUp(mouse(666,450));
+    panel.mouseDown(mouse(400,400));panel.mouseUp(mouse(508,400));
+    if(panel.a!=375000||panel.b!=875000)return 13;
+    panel.all.onClick();
+    if(synth.snapshotZones().count!=2)return 14;
+    panel.flags[2].onClick();
+    if(synth.snapshotZones().count!=1)return 15;
+    midi.addEvent(MidiMessage::noteOn(1,60,.9f),0);
+    synth.processBlock(output,midi);
+    if(output.getMagnitude(0,512)<.0001f)return 16;
+    panel.flags[2].onClick();
+    synth.getStateInformation(state);panel.clear.onClick();
+    synth.setStateInformation(state.getData(),int(state.getSize()));
+    panel.timerCallback();
+    if(panel.a!=375000||panel.b!=875000||synth.snapshotZones().count!=2)return 17;
+    FileOutputStream shot(dir.getChildFile("V2.png"));
+    shot.setPosition(0);shot.truncate();
+    PNGImageFormat().writeImageToStream(panel.createComponentSnapshot(panel.getLocalBounds()),shot);
+#endif
     std::puts("Granular preview checks passed");
 }

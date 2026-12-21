@@ -9,6 +9,9 @@ namespace {
 #include "../classic/SynthPatch.inc"
 
 struct Instrument final : AudioProcessor {
+#ifdef GRANULAR_V2
+    #include "Zones.inc"
+#endif
     MidiKeyboardState keys;
     DialLearn learn;
     Slot patch;
@@ -34,6 +37,9 @@ struct Instrument final : AudioProcessor {
         attack=param("attack","Attack (ms)",1,2000,6);
         release=param("release","Release (ms)",5,4000,140);
         patch.mode=ENGINE;
+#ifdef GRANULAR_V2
+        initZones(param);patch.factoryWave();
+#else
         if(ENGINE==1){
             a=param("detune","OSC 2 Tune (ct)",-50,50,7);
             b=param("pulse","Pulse width (%)",10,90,50);
@@ -55,6 +61,7 @@ struct Instrument final : AudioProcessor {
             }
             patch.factoryWave();
         }
+#endif
         decay=param("decay","Decay (ms)",1,3000,180);
         sustain=param("sustain","Sustain (%)",0,100,100);
     }
@@ -81,6 +88,9 @@ struct Instrument final : AudioProcessor {
         buffer.clear();
         if(!buffer.getNumChannels())return;
         const double rate=getSampleRate();
+#ifdef GRANULAR_V2
+        const auto mix=snapshotZones();
+#else
         if(ENGINE==1){
             patch.firstTune=firstTune->get();patch.detune=a->get();patch.subTune=subTune->get();patch.width=b->get();
             for(int i=0;i<3;i++)patch.shape[i]=shape[i]->getIndex();
@@ -91,6 +101,7 @@ struct Instrument final : AudioProcessor {
                 while(patch.frame>int(patch.source->data.size()))patch.frame/=2;
             }else{patch.duration=b->get();patch.spread=c->get();}
         }
+#endif
         patch.attackMs=attack->get();patch.decayMs=decay->get();
         patch.sustainPct=sustain->get();patch.releaseMs=release->get();
         float volume=.0018f*gain->get();
@@ -106,7 +117,18 @@ struct Instrument final : AudioProcessor {
                         v.env=float(patch.releasedLevel(v.atOff,v.elapsed));
                         if(v.env<=0){v={};break;}
                     }
+#ifdef GRANULAR_V2
+                    float l=0,r=0;
+                    for(int z=0;z<mix.count;++z){
+                        auto& zone=mix.zones[z];
+                        float value=zone.sample(*patch.source,v.age,v.hz)*volume*v.velocity*v.env;
+                        l+=zone.left*value;r+=zone.right*value;
+                    }
+                    if(buffer.getNumChannels()==1)out[i]+=.5f*(l+r);
+                    else{out[i]+=l;buffer.addSample(1,i,r);}
+#else
                     out[i]+=volume*v.velocity*v.env*float(patch.render(v.age,v.hz,rate));
+#endif
                     v.age+=1/rate;
                 }
             }
@@ -131,8 +153,15 @@ struct Instrument final : AudioProcessor {
             }
         }
         render(buffer.getNumSamples());
+#ifdef GRANULAR_V2
+        for(int ch=0;ch<buffer.getNumChannels();++ch){
+            auto* samples=buffer.getWritePointer(ch);
+            for(int i=0;i<buffer.getNumSamples();++i)samples[i]=std::tanh(samples[i]);
+        }
+#else
         for(int i=0;i<buffer.getNumSamples();++i)out[i]=std::tanh(out[i]);
         if(buffer.getNumChannels()>1)buffer.copyFrom(1,0,buffer,0,0,buffer.getNumSamples());
+#endif
        #if ENGINE == 3
         if(previewPlaying&&preview&&rate>0){
             const auto& data=preview->data;
@@ -176,11 +205,18 @@ struct Instrument final : AudioProcessor {
         for(auto* p:getParameters())p->setValueNotifyingHost(jlimit(0.f,1.f,float(xml->getDoubleAttribute("p"+String(p->getParameterIndex()),p->getDefaultValue()))));
         ScopedLock guard(getCallbackLock());std::swap(next,patch);
     }
+#ifdef GRANULAR_V2
+    #include "ZonePanel.inc"
+#endif
     struct Editor : AudioProcessorEditor,Timer {
         Instrument& synth;
+#ifdef GRANULAR_V2
+        ZonePanel panel{synth};
+#else
         SynthPanel panel{ENGINE,true};
         std::vector<std::unique_ptr<SliderParameterAttachment>> bindings;
         std::vector<std::unique_ptr<ComboBoxParameterAttachment>> waveBindings;
+#endif
         std::unique_ptr<FileChooser> chooser;
         std::unique_ptr<MidiKeyboardComponent> keyboard;
        #if ENGINE == 3
@@ -189,6 +225,9 @@ struct Instrument final : AudioProcessor {
         DialLearn::UI learnUI{synth,synth.learn};
         Editor(Instrument& s):AudioProcessorEditor(s),synth(s){
             addAndMakeVisible(panel);
+#ifdef GRANULAR_V2
+            panel.connect(learnUI);
+#else
             panel.context="CRAWFISH    /    AU";
             int index=0;
             if(ENGINE==1)for(int i=0;i<3;i++){
@@ -205,6 +244,7 @@ struct Instrument final : AudioProcessor {
            #if ENGINE == 3
             panel.load.setButtonText("Load Sample");
            #endif
+#endif
             panel.load.onClick=[this]{choose();};
             timerCallback();panel.updateWave();startTimerHz(5);
             if(JUCEApplicationBase::isStandaloneApp()){
@@ -232,7 +272,7 @@ struct Instrument final : AudioProcessor {
                 safe->importPanel=std::make_unique<SamplePreview>(safe->synth);
                 auto& ui=*safe->importPanel;
                 safe->panel.addChildComponent(ui);
-                ui.setBounds(safe->panel.getLocalBounds());
+                ui.setBounds(safe->panel.getLocalBounds().withSizeKeepingCentre(760,456));
                 ui.open(f);
                 return;
                #endif

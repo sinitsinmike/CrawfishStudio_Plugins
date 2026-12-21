@@ -1,7 +1,7 @@
 import subprocess as sp,shlex,os,sys
 a=sys.argv[1]
 os.chdir('build/'+a+'-SynthAU')
-lines=sp.check_output(['ninja','-t','commands','Granular_AU'],text=True).splitlines()
+lines=sp.check_output(['ninja','-t','commands','GranularV2_AU' if 'v2' in sys.argv else 'Granular_AU'],text=True).splitlines()
 cmd=shlex.split(next(l for l in lines if ' -c ' in l and l.endswith("Classic.cpp'")))
 args=cmd[:cmd.index('-MD')]
 libs=shlex.split(next(l for l in lines if ' -bundle ' in l).split('&& cd')[0])

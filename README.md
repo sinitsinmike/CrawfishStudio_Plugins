@@ -31,3 +31,18 @@ The deployment targets are macOS 11 for Apple Silicon and 10.13 for Intel. The s
 ## Credits
 
 PRA32-U by Ryo Ishigaki / ISGK Instruments, see [CC0](pra/LICENSE). QT Py wavetable material by Tod Kurt, see [MIT](qtpy/LICENSE). JUCE is fetched separately and retains its own licensing terms.
+
+### Crawfish Granular V2 (B53, Mac ARM64)
+
+Standalone and Audio Unit (Crwf / CfG2) coexist with Granular V1 (Crwf / CfGr).
+Load Sample accepts WAV or AIFF. For longer recordings, preview a selection or use the entire file within import limits.
+All eight zones reference one source. Replacing it keeps relative zone positions.
+
+* Zone 1 starts full. Click a numbered pad and drag over the waveform. Release to commit. A star marks an assigned zone.
+* Drag inside to move or drag either edge to trim. Draw replaces the range. Clear empties the selected range. Fit restores the full view.
+* Layer combines assigned zones. Solo overrides the selection and Layer. Mute silences a zone even when soloed.
+* Direction controls scanning. Reverse grain flips playback within each grain. Freeze holds the scan position. Set Spread to zero for a fixed start.
+* Hold a dial for three seconds and send a MIDI CC. Zone dials have individual mappings. The envelope and output level are shared.
+* High densities, long grains and layered chords increase CPU use.
+
+After building both AU targets, run `python3 test-granular.py arm64` and `python3 test-granular.py arm64 v2`.
