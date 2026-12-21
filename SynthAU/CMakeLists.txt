@@ -5,7 +5,11 @@ target_compile_definitions(CrawfishModules PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CU
 target_include_directories(CrawfishModules PUBLIC "${juce_SOURCE_DIR}/modules")
 target_compile_definitions(CrawfishModules INTERFACE "$<TARGET_PROPERTY:CrawfishModules,COMPILE_DEFINITIONS>")
 function(instrument name code mode display)
-    juce_add_plugin(${name} COMPANY_NAME Crawfish BUNDLE_ID local.crawfish.${name}
+    set(icon_args)
+    if(name STREQUAL "Granular")
+        set(icon_args ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/../assets/Granular.png")
+    endif()
+    juce_add_plugin(${name} ${icon_args} COMPANY_NAME Crawfish BUNDLE_ID local.crawfish.${name}
         PLUGIN_MANUFACTURER_CODE Crwf PLUGIN_CODE ${code}
         FORMATS AU Standalone IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE PRODUCT_NAME "Crawfish ${display}")
     if(mode LESS 4)
