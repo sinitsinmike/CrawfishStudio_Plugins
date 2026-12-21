@@ -10,6 +10,13 @@ namespace {
 struct Instrument final : AudioProcessor {
     MidiKeyboardState keys;
     Slot patch;
+#if ENGINE == 3
+    std::shared_ptr<const CrawSynth::Sample> preview;
+    std::atomic<bool> previewPlaying{false},previewLoop{false};
+    std::atomic<float> previewProgress{0};
+    double previewFrame=0;
+    #include "SamplePreview.inc"
+#endif
     AudioParameterInt *gain,*attack,*release,*a,*b,*c=nullptr;
     AudioParameterInt *decay,*sustain;
     AudioParameterInt *firstTune=nullptr,*subTune=nullptr;
@@ -123,6 +130,23 @@ struct Instrument final : AudioProcessor {
         render(buffer.getNumSamples());
         for(int i=0;i<buffer.getNumSamples();++i)out[i]=std::tanh(out[i]);
         if(buffer.getNumChannels()>1)buffer.copyFrom(1,0,buffer,0,0,buffer.getNumSamples());
+       #if ENGINE == 3
+        if(previewPlaying&&preview&&rate>0){
+            const auto& data=preview->data;
+            for(int i=0;i<buffer.getNumSamples();++i){
+                if(previewFrame>=data.size()){
+                    if(!previewLoop){previewPlaying=false;break;}
+                    previewFrame-=data.size();
+                }
+                size_t k=size_t(previewFrame);
+                float v=data[k]+float(previewFrame-k)*(data[std::min(k+1,data.size()-1)]-data[k]);
+                for(int c=0;c<buffer.getNumChannels();++c)
+                    buffer.setSample(c,i,jlimit(-1.f,1.f,buffer.getSample(c,i)+.65f*v));
+                previewFrame+=preview->hz/rate;
+            }
+            previewProgress=float(previewFrame/data.size());
+        }
+       #endif
         midi.clear();
     }
     void getStateInformation(MemoryBlock& dest)override{
@@ -154,6 +178,9 @@ struct Instrument final : AudioProcessor {
         std::vector<std::unique_ptr<ComboBoxParameterAttachment>> waveBindings;
         std::unique_ptr<FileChooser> chooser;
         std::unique_ptr<MidiKeyboardComponent> keyboard;
+       #if ENGINE == 3
+        std::unique_ptr<SamplePreview> importPanel;
+       #endif
         Editor(Instrument& s):AudioProcessorEditor(s),synth(s){
             addAndMakeVisible(panel);
             panel.context="CRAWFISH    /    AU";
@@ -168,6 +195,9 @@ struct Instrument final : AudioProcessor {
                 d.onValueChange=[this]{panel.updateWave();};
                 bindings.push_back(std::make_unique<SliderParameterAttachment>(*p,d,nullptr));
             }
+           #if ENGINE == 3
+            panel.load.setButtonText("Load Sample");
+           #endif
             panel.load.onClick=[this]{choose();};
             timerCallback();panel.updateWave();startTimerHz(5);
             if(JUCEApplicationBase::isStandaloneApp()){
@@ -187,10 +217,18 @@ struct Instrument final : AudioProcessor {
         }
 #include "Standalone.inc"
         void choose(){
-            chooser=std::make_unique<FileChooser>("Load WAV / AIF / AIFF / 32 MiB",File::getSpecialLocation(File::userDesktopDirectory).getChildFile("wav-files"),"*.wav;*.WAV;*.aif;*.AIF;*.aiff;*.AIFF");
+            chooser=std::make_unique<FileChooser>("Load WAV / AIF / AIFF",File::getSpecialLocation(File::userDesktopDirectory).getChildFile("wav-files"),"*.wav;*.WAV;*.aif;*.AIF;*.aiff;*.AIFF");
             chooser->launchAsync(FileBrowserComponent::openMode|FileBrowserComponent::canSelectFiles,[safe=Component::SafePointer<Editor>(this)](const FileChooser& fc){
                 if(!safe||fc.getResults().isEmpty())return;
                 auto f=fc.getResult();
+               #if ENGINE == 3
+                safe->importPanel=std::make_unique<SamplePreview>(safe->synth);
+                auto& ui=*safe->importPanel;
+                safe->panel.addChildComponent(ui);
+                ui.setBounds(safe->panel.getLocalBounds());
+                ui.open(f);
+                return;
+               #endif
                 Slot next;
                 MemoryBlock bytes;
                 if(f.getSize()>Slot::maxBytes||!f.loadFileAsData(bytes)||!next.decode(bytes)){
