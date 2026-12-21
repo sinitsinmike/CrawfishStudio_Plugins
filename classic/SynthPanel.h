@@ -1,6 +1,6 @@
 #pragma once
 // Shared by the track editor and the three Audio Unit editors.
-struct SynthPanel : Component {
+struct SynthPanel : Component, private Timer {
     struct Dial : Slider {
         Colour accent;
         String caption,unit;
@@ -40,6 +40,7 @@ struct SynthPanel : Component {
     String context;
     CrawSynth wave;
     String sample;
+    #include "GranularView.inc"
     ComponentDragger dragger;
     ComponentBoundsConstrainer bounds;
     SynthPanel(int m,bool plugin):mode(m),accent(m==1?0xffffb461:m==2?0xff53dfcf:0xffc4a1ff){
@@ -83,7 +84,15 @@ struct SynthPanel : Component {
             button->setColour(TextButton::buttonColourId,Colour(0xff343d48));
             button->setColour(TextButton::textColourOffId,accent);
         }
-        setSize(660,324);
+        if(m==3){
+            for(int i=3;i<7;i++)dials[i].accent=Colour(0xff60ead2);
+            if(plugin)dials[7].accent=Colour(0xffffb774);
+            load.setButtonText("Load WAV / AIF");
+            load.setColour(TextButton::buttonColourId,Colour(0xff433667));
+            load.setColour(TextButton::textColourOffId,Colours::white);
+            setSize(760,granularHeight);
+            startTimerHz(25);
+        }else setSize(660,324);
     }
     Dial& knob(String label,String unit,int low,int high,int initial){
         auto& d=dials[count++];
@@ -94,9 +103,14 @@ struct SynthPanel : Component {
         return d;
     }
     void mouseDown(const MouseEvent& e)override{
+        if(mode==3&&scope().contains(e.getPosition())){
+            scrub=std::make_unique<Slider::ScopedDragNotification>(dials[0]);
+            scrubAt(e.position.x);return;
+        }
         if(close.isVisible())dragger.startDraggingComponent(this,e);
     }
     void mouseDrag(const MouseEvent& e)override{
+        if(scrub){scrubAt(e.position.x);return;}
         if(close.isVisible())dragger.dragComponent(this,e,&bounds);
     }
     void resized()override{
@@ -104,7 +118,8 @@ struct SynthPanel : Component {
         auto bar=r.removeFromTop(36);
         if(close.isVisible())close.setBounds(bar.removeFromRight(32).reduced(0,2));
         if(assign.isVisible())assign.setBounds(bar.removeFromRight(145).reduced(4,2));
-        if(mode!=1)load.setBounds(bar.removeFromRight(100).reduced(4,2));
+        if(mode!=1)load.setBounds(bar.removeFromRight(mode==3?164:100).reduced(4,2));
+        if(mode==3){grainLayout();return;}
         if(mode==1)for(int i=0;i<3;i++){
             int w=(getWidth()-32)/3;
             shapes[i].setBounds(16+i*w+66,61,w-76,30);
@@ -140,6 +155,7 @@ struct SynthPanel : Component {
         repaint();
     }
     void paint(Graphics& g)override{
+        if(mode==3){paintGranular(g);return;}
         g.fillAll(Colour(0xff1b2028));
         g.setColour(accent);g.fillRect(0,0,getWidth(),3);
         g.setFont(FontOptions(23,Font::bold));
@@ -212,14 +228,6 @@ struct SynthPanel : Component {
                 }
                 w.position=wave.position;
                 trace([&](double u){return .52*w.render(u*.009999,200,48000)+.008*(w.position-50);},1,2);
-            }else{
-                auto& a=wave.source->data;
-                trace([&](double u){return a[size_t(u*(a.size()-1))];},.55f,1.4f);
-                for(int k=0;k<4;k++){
-                    double start=CrawSynth::wrap((wave.position+wave.spread*sin(k*78.233+1.7))*.01);
-                    double span=wave.duration*.001*wave.source->hz/a.size();
-                    trace([&](double u){double x=CrawSynth::wrap(u-start)/span;return x<1?-.84*sin(x*3.14159265):0.;},.86f,1.6f);
-                }
             }
         }
         g.setColour(Colour(0xff434c59));g.drawRect(getLocalBounds(),1);

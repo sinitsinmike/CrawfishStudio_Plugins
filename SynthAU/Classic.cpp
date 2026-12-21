@@ -187,14 +187,14 @@ struct Instrument final : AudioProcessor {
         }
 #include "Standalone.inc"
         void choose(){
-            chooser=std::make_unique<FileChooser>("Load WAV / 512 KiB",File::getSpecialLocation(File::userDesktopDirectory).getChildFile("wav-files"),"*.wav;*.WAV");
+            chooser=std::make_unique<FileChooser>("Load WAV / AIF / AIFF / 512 KiB",File::getSpecialLocation(File::userDesktopDirectory).getChildFile("wav-files"),"*.wav;*.WAV;*.aif;*.AIF;*.aiff;*.AIFF");
             chooser->launchAsync(FileBrowserComponent::openMode|FileBrowserComponent::canSelectFiles,[safe=Component::SafePointer<Editor>(this)](const FileChooser& fc){
                 if(!safe||fc.getResults().isEmpty())return;
                 auto f=fc.getResult();
                 Slot next;
                 MemoryBlock bytes;
                 if(f.getSize()>524288||!f.loadFileAsData(bytes)||!next.decode(bytes)){
-                    AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon,"WAV","Mono / stereo / 8-192 kHz / 256-262144 samples / max 512 KiB");
+                    AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon,"WAV / AIFF","Mono / stereo / 8-192 kHz / 256-262144 samples / max 512 KiB");
                     return;
                 }
                 next.mode=ENGINE;next.title=f.getFileNameWithoutExtension();

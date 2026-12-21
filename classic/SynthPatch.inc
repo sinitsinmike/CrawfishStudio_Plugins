@@ -13,6 +13,10 @@
             if(bytes.getSize()>512*1024)return false;
             WavAudioFormat format;
             std::unique_ptr<AudioFormatReader> reader(format.createReaderFor(new MemoryInputStream(bytes,false),true));
+            if(!reader){
+                AiffAudioFormat aiff;
+                reader.reset(aiff.createReaderFor(new MemoryInputStream(bytes,false),true));
+            }
             if(!reader||reader->lengthInSamples<256||reader->lengthInSamples>262144||
                reader->numChannels<1||reader->numChannels>2||!(reader->sampleRate>=8000&&reader->sampleRate<=192000))return false;
             int n=int(reader->lengthInSamples);
