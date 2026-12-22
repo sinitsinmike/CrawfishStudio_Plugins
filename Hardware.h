@@ -9,6 +9,7 @@ struct Hardware {
     Hardware();
     ~Hardware();
     void reset();
+    static void oscPreview(const PraPatch::Values&,int page,float (&samples)[601]);
     int engine=0,program=-1,control=-1;
     std::bitset<128> held;
     void setup(int mode,int preset,int amount);

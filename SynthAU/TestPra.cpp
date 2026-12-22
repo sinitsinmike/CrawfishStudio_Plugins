@@ -10,6 +10,28 @@ int main(){
             p.showPage(n);
             for(int i=0;i<PraPatch::count;i++)if(p.dials[i].isVisible()!=(PraPatch::params[i].page==n))return 1;
         }
+        auto capture=[&](int page){
+            p.showPage(page);
+            return p.createComponentSnapshot({28,227,p.getWidth()-56,p.getHeight()-376});
+        };
+        auto same=[](Image a, Image b){
+            for(int x=0;x<a.getWidth();++x)for(int y=0;y<a.getHeight();++y)
+                if(a.getPixelAt(x,y)!=b.getPixelAt(x,y))return false;
+            return true;
+        };
+        auto osc1=capture(1),osc2=capture(2);
+        if(same(osc1,osc2))return 6;
+        for(int n:{1,2}){
+            p.showPage(n);
+            FileOutputStream out(File::getCurrentWorkingDirectory().getChildFile("PRA-Osc"+String(n)+".png"));
+            out.setPosition(0);out.truncate();
+            PNGImageFormat().writeImageToStream(p.createComponentSnapshot(p.getLocalBounds()),out);
+        }
+        p.dials[3].setValue(1,sendNotificationSync);
+        if(same(osc1,capture(1))||!same(osc2,capture(2)))return 7;
+        auto changed=capture(1);
+        p.dials[6].setValue(4,sendNotificationSync);
+        if(!same(changed,capture(1))||same(osc2,capture(2)))return 8;
         p.showPage(4);
         p.dials[11].setValue(88,sendNotificationSync);
         p.write.onClick();p.programs.setSelectedId(2,sendNotificationSync);

@@ -68,10 +68,16 @@
         for(auto& p:PraPatch::params)if(p.page==page)cc+="   CC "+String(p.cc);
         g.drawText(cc,title,Justification::centredRight);
         area.reduce(12,6);
-        Hardware preview;preview.setup(4,0,0);preview.configure(wave.pra.current);preview.midi(144,60,110);
-        float y[601],r,peak=.0001f;
-        for(int i=0;i<4800;i++)preview.tick(48000,y[0],r);
-        for(auto& v:y){preview.tick(48000,v,r);peak=jmax(peak,std::abs(v));}
+        float y[601],peak=.0001f;
+        if(page==1||page==2){
+            Hardware::oscPreview(wave.pra.current,page,y);
+        }else{
+            Hardware preview;preview.setup(4,0,0);preview.configure(wave.pra.current);preview.midi(144,60,110);
+            float r;
+            for(int i=0;i<4800;i++)preview.tick(48000,y[0],r);
+            for(auto& v:y)preview.tick(48000,v,r);
+        }
+        for(auto v:y)peak=jmax(peak,std::abs(v));
         Path path;
         for(int i=0;i<=600;i++){
             float x=area.getX()+area.getWidth()*i/600.f,h=area.getCentreY()-y[i]*area.getHeight()*.46f/peak;

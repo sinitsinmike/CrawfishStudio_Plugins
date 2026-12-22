@@ -79,3 +79,34 @@ void Hardware::tick(double rate,float& l,float& r){
     l=c.prevL+(c.l-c.prevL)*c.phase;r=c.prevR+(c.r-c.prevR)*c.phase;
     c.phase+=48000./rate;
 }
+
+// Fixed C4 probe for the editor. Keep the live synth and patch untouched.
+void Hardware::oscPreview(const PraPatch::Values& values,int page,float (&samples)[601]){
+    PRA32_U_Osc osc;
+    PRA32_U_NoiseGen noise;
+    for(int i=0;i<PraPatch::count;i++){
+        if(PraPatch::params[i].page!=page)continue;
+        switch(PraPatch::params[i].cc){
+            case 102:osc.set_osc_waveform<0>(values[i]);break;
+            case 19:osc.set_osc1_shape_control(values[i]);break;
+            case 20:osc.set_osc1_morph_control(values[i]);break;
+            case 104:osc.set_osc_waveform<1>(values[i]);break;
+            case 85:osc.set_osc2_pitch(values[i]);break;
+            case 76:osc.set_osc2_detune(values[i]);break;
+        }
+    }
+    osc.set_mixer_sub_osc_control(64);
+    osc.set_mixer_osc_mix(page==1?0:127);
+    osc.note_on<0>(60);
+    // Allow smoothed mix, shape, morph and table changes to settle.
+    constexpr int warmup=8192;
+    for(int n=0;n<warmup+601;++n){
+        auto random=noise.process();
+        if((n&3)==0){
+            osc.process_at_low_rate_a<0>(0,0);
+            osc.process_at_low_rate_b(uint8_t(n>>2),random);
+        }
+        auto v=osc.process<0>(random);
+        if(n>=warmup)samples[n-warmup]=v/32768.f;
+    }
+}
