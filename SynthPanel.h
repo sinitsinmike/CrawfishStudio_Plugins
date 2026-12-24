@@ -146,7 +146,7 @@ struct SynthPanel : Component {
     }
     void paint(Graphics& g)override{
         g.fillAll(Colour(0xff1b2028));
-        g.setColour(accent);g.fillRect(0,0,getWidth(),3);
+        g.setColour(accent);
         g.setFont(FontOptions(23,Font::bold));
         g.drawText(mode==4?"PRA32-U":mode==5?"WavetableSynth":mode==1?"Analog":mode==2?"Wavetable":"Granular",20,10,184,36,Justification::centredLeft);
         g.setColour(Colour(0xffc0c8d4));g.setFont(FontOptions(14));
