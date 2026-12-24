@@ -6,12 +6,18 @@ using namespace juce;
 #include "DialLearn.h"
 #include "Settings.h"
 #include "../SynthPanel.h"
+#if ENGINE == 4
+#include "Scope.h"
+#endif
 
 #include "../SynthPatch.inc"
 struct Instrument final : AudioProcessor {
     MidiKeyboardState keys;
     DialLearn learn;
     Hardware synth;
+#if ENGINE == 4
+    crawscope::Probe scope;
+#endif
     AudioParameterInt *gain;
     std::array<AudioParameterInt*,PraPatch::count> praControls{};
     Slot patch;
@@ -62,7 +68,12 @@ struct Instrument final : AudioProcessor {
         auto out=l.getMainOutputChannelSet();
         return out==AudioChannelSet::mono()||out==AudioChannelSet::stereo();
     }
-    void prepareToPlay(double,int)override{reset();}
+    void prepareToPlay(double rate,int)override{
+#if ENGINE == 4
+        scope.rate=roundToInt(rate);
+#endif
+        reset();
+    }
     void releaseResources()override{}
     void reset()override{synth.reset();}
     void processBlock(AudioBuffer<float>& buffer,MidiBuffer& midi)override{
@@ -94,6 +105,9 @@ struct Instrument final : AudioProcessor {
             }
         }
         render(buffer.getNumSamples());midi.clear();
+#if ENGINE == 4
+        scope.capture(buffer);
+#endif
     }
     void getStateInformation(MemoryBlock& dest)override{
         XmlElement xml("Crawfish");
@@ -216,8 +230,53 @@ struct Instrument final : AudioProcessor {
                 addAndMakeVisible(*keyboard);
             }
             finishLayout();
+#if ENGINE == 4
+            inst.scope.ru=learnUI.ru;
+            settings.scopeOpen=[this]{return scopeWindow&&scopeWindow->isVisible();};
+            settings.toggleScope=[this]{toggleScope();};
+            settings.translateScope=[this]{
+                inst.scope.ru=learnUI.ru;
+                if(scopeWindow)scopeWindow->refresh();
+            };
+#endif
         }
 #include "Standalone.inc"
+#if ENGINE == 4
+        struct ScopeWindow final : DocumentWindow {
+            crawscope::Display display;
+            std::function<void()> closed;
+            explicit ScopeWindow(crawscope::Probe& p):DocumentWindow("Crawfish Scope",Colour(0xff111924),closeButton),display(p){
+                setUsingNativeTitleBar(true);
+                setContentNonOwned(&display,true);
+                setResizable(true,false);setResizeLimits(550,330,2400,1600);
+                display.changed=[this]{refresh();};
+                refresh();
+            }
+            ~ScopeWindow()override{clearContentComponent();}
+            void refresh(){
+                display.sync();
+                setName(display.tr("Осциллограф","Oscilloscope")+"  /  PRA32-U");
+            }
+            void closeButtonPressed()override{
+                setVisible(false);display.watch(false);if(closed)closed();
+            }
+            bool keyPressed(const KeyPress& key)override{
+                if(key==KeyPress::escapeKey||key==KeyPress('O')){closeButtonPressed();return true;}
+                return DocumentWindow::keyPressed(key);
+            }
+        };
+        std::unique_ptr<ScopeWindow> scopeWindow;
+        void toggleScope(){
+            if(settings.scopeOpen()){scopeWindow->closeButtonPressed();return;}
+            if(!scopeWindow){
+                scopeWindow=std::make_unique<ScopeWindow>(inst.scope);
+                scopeWindow->closed=[this]{settings.menuItemsChanged();};
+                scopeWindow->centreAroundComponent(this,740,450);
+            }
+            scopeWindow->setVisible(true);scopeWindow->toFront(true);
+            settings.menuItemsChanged();
+        }
+#endif
     };
     bool hasEditor()const override{return true;}
     AudioProcessorEditor* createEditor()override{return new Editor(*this);}

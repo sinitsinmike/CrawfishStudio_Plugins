@@ -72,3 +72,11 @@ Show or hide Virtual Keyboard in View on macOS standalone, or Settings → View 
 ### PRA32-U MIDI Mode (B62)
 
 In Settings → MIDI Mode choose Knobs per Screen to use four physical controllers. Knobs 1–3 follow the visible page parameters from left to right. Unused positions do nothing. Knob 4 always controls Level. Learn on Osc 1 or Osc 2 to see all four controls. The first switch copies the current page's assignments. Unique MIDI CC per Knob restores the separate assignments for all 50 controls. Level is shared between modes. Both maps and the mode are saved in MIDI profiles. Plugin state also remembers the current page.
+
+### Crawfish Scope V1 (B63, macOS ARM64)
+
+Insert Crawfish Scope as an AU effect on a mono or stereo channel. It passes audio through unchanged. In PRA32-U standalone use View → Oscilloscope or O. In PRA32-U AU use Settings → View → Oscilloscope. The floating window shows the final instrument output. Close with the window button or Escape. The top right button switches between Russian and English.
+
+Time/div sets the time per horizontal division (0.5–20 ms). Gain scales the trace only. Select left or right to monitor one channel. Trigger aligns the start to a rising zero crossing when available. Freeze holds the displayed history while playback continues. The AU saves display settings with the project. Run `python3 test-scope.py arm64` and `python3 test-pra.py arm64` after building.
+
+Установите Crawfish Scope как AU-эффект на моно- или стереодорожку. В приложении PRA32-U выберите «Вид → Осциллограф» или нажмите O. В плагине PRA32-U откройте «Настройки → Вид → Осциллограф». Окно показывает выходной сигнал инструмента. Кнопка вверху справа меняет язык. «Время/дел.» задаёт длительность одного деления. «Усиление» меняет только высоту графика. «Триггер» совмещает начало графика с переходом сигнала через ноль снизу вверх. «Стоп-кадр» фиксирует изображение, звук продолжает играть.

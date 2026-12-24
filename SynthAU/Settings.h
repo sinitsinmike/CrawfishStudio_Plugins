@@ -7,6 +7,11 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
     bool standalone;
     std::unique_ptr<FileChooser> chooser;
     std::function<void()> fullscreen;
+#if ENGINE == 4
+    std::function<void()> toggleScope;
+    std::function<bool()> scopeOpen;
+    std::function<void()> translateScope;
+#endif
 #ifdef GRANULAR_V2
     std::function<void()> toggleKeyboard;
     bool keyboardVisible=false;
@@ -37,6 +42,9 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
         menuItemsChanged();
     }
     bool keyPressed(const KeyPress& k,Component*)override{
+#if ENGINE == 4
+        if(k.getModifiers().getRawFlags()==0&&k.getKeyCode()=='O'&&toggleScope){toggleScope();return true;}
+#endif
         if(k.getModifiers().isCommandDown()&&k.getKeyCode()==','){popup();return true;}
         return false;
     }
@@ -109,6 +117,9 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
         PopupMenu m;
         if(index==0){files(m);return m;}
         if(index==1){
+#if ENGINE == 4
+            m.addItem(15,tr("Осциллограф","Oscilloscope"),true,scopeOpen&&scopeOpen());
+#endif
 #ifdef GRANULAR_V2
             m.addItem(14,tr("Виртуальная клавиатура","Virtual Keyboard"),true,keyboardVisible);
 #endif
@@ -120,8 +131,10 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
             m.addItem(6,tr("Аудио и MIDI-устройства…","Audio & MIDI Devices…"),crawfishDevices!=nullptr);
             m.addSeparator();
         }
+#if ENGINE == 4 || defined(GRANULAR_V2)
+        m.addSubMenu(tr("Вид","View"),getMenuForIndex(1,{}));
+#endif
 #ifdef GRANULAR_V2
-        if(!standalone)m.addSubMenu(tr("Вид","View"),getMenuForIndex(1,{}));
         if(pitch){
             PopupMenu notes;
             int current=pitch->load();
@@ -168,6 +181,9 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
     }
     void menuItemSelected(int id,int)override{
         auto folder=DialLearn::folder();
+#if ENGINE == 4
+        if(id==15&&toggleScope){toggleScope();return;}
+#endif
 #ifdef GRANULAR_V2
         if(id>=300&&id<=427&&pitch){
             pitch->store(id-300);
@@ -228,6 +244,9 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
             }));
         if(id==10||id==11){
             ui.ru=id==10;translate();
+#if ENGINE == 4
+            if(translateScope)translateScope();
+#endif
             if(folder.createDirectory().failed()||!preference().replaceWithText(ui.ru?"ru":"en"))
                 message(tr("Не удалось сохранить язык","Cannot save language"));
         }

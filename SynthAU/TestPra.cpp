@@ -93,6 +93,16 @@ int main(){
     dst.setStateInformation(state.getData(),int(state.getSize()));
     ui.timerCallback();
     if(ui.panel.page!=2||!dst.learn.follow)return 18;
+    ui.settings.menuItemSelected(15,1);
+    if(!ui.settings.scopeOpen())return 19;
+    auto& scope=ui.scopeWindow->display;
+    scope.timerCallback();
+    if(!dst.scope.watching)return 20;
+    dst.processBlock(b,midi);scope.pull();
+    if(scope.available!=b.getNumSamples())return 21;
+    scope.lang.onClick();
+    ui.scopeWindow->closeButtonPressed();
+    if(ui.settings.scopeOpen()||dst.scope.watching)return 22;
     std::puts("18 pages, four CC controls, independent mode, state and profile passed");
     return 0;
 }
