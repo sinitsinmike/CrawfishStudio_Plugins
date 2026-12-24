@@ -68,7 +68,11 @@ struct Instrument final : AudioProcessor {
     void processBlock(AudioBuffer<float>& buffer,MidiBuffer& midi)override{
         ScopedNoDenormals guard;
         if(juce::JUCEApplicationBase::isStandaloneApp())keys.processNextMidiBuffer(midi,0,buffer.getNumSamples(),true);
+#if ENGINE == 4
+        learn.processPra(*this,midi);
+#else
         learn.process(*this,midi);
+#endif
         buffer.clear();
         if(!buffer.getNumChannels())return;
         apply();
@@ -98,6 +102,9 @@ struct Instrument final : AudioProcessor {
         if(ENGINE==4)for(int i=0;i<PraPatch::count;i++)copy.pra.current[i]=praControls[i]->get();
         copy.save(xml);
         for(auto* p:getParameters())xml.setAttribute("p"+String(p->getParameterIndex()),p->getValue());
+#if ENGINE == 4
+        xml.setAttribute("praScreen",learn.screen.load());
+#endif
         learn.write(xml);
         copyXmlToBinary(xml,dest);
     }
@@ -105,6 +112,9 @@ struct Instrument final : AudioProcessor {
         auto xml=getXmlFromBinary(data,bytes);
         if(!xml||!xml->hasTagName("Crawfish"))return;
         learn.read(*xml);
+#if ENGINE == 4
+        learn.screen=jlimit(0,17,xml->getIntAttribute("praScreen"));
+#endif
         if(ENGINE==4){
             Slot next;
             if(!next.load(*xml))return;
@@ -136,6 +146,11 @@ struct Instrument final : AudioProcessor {
             Slot copy;
             {ScopedLock guard(inst.getCallbackLock());copy=inst.patch;}
             if(ENGINE==4){
+#if ENGINE == 4
+                if(panel.page!=inst.learn.screen)panel.showPage(inst.learn.screen.load());
+                String caption=inst.learn.follow?"MIDI  /  Per screen":"MIDI  /  Unique CC";
+                if(panel.context!=caption){panel.context=caption;panel.repaint();}
+#endif
                 if(panel.wave.pra.selected!=copy.pra.selected||panel.wave.pra.users!=copy.pra.users){
                     panel.wave.pra.users=copy.pra.users;panel.wave.pra.selected=copy.pra.selected;
                     panel.programs.setSelectedId(copy.pra.selected+1,dontSendNotification);
@@ -182,6 +197,12 @@ struct Instrument final : AudioProcessor {
                 panel.bank.setItemEnabled(17,false);timerCallback();startTimerHz(5);
             }
             if(ENGINE==4){
+#if ENGINE == 4
+                panel.onPage=[this](int page){
+                    if(inst.learn.screen.exchange(page)!=page)
+                        inst.updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+                };
+#endif
                 panel.onProgram=[this]{
                     {ScopedLock guard(inst.getCallbackLock());inst.patch.pra=panel.wave.pra;}
                     inst.updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));

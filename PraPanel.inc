@@ -2,9 +2,11 @@
     ComboBox programs,storeTo;
     TextButton write{"Store"},recall{"Recall"};
     int page=0;
+    std::function<void(int)> onPage;
     std::function<void()> onProgram;
     void showPage(int n){
         page=n;
+        if(onPage)onPage(page);
         for(int i=0;i<18;i++)pages[i].setToggleState(i==page,dontSendNotification);
         for(int i=0;i<PraPatch::count;i++)dials[i].setVisible(PraPatch::params[i].page==page);
         resized();repaint();

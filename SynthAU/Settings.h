@@ -63,13 +63,26 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
                 "Preview Stop","Preview Loop","Preview Cancel","Load Entire File","Load Selection"}[id-DialLearn::Fit];
         }
 #endif
+#if ENGINE == 4
+        if(ui.map.follow&&id==DialLearn::Level)return tr("Ручка 4   /   Level","Knob 4   /   Level");
+        if(id>=DialLearn::Shared){
+            int param=DialLearn::destination(id,ui.map.screen);
+            String knob=tr("Ручка ","Knob ")+String(id-DialLearn::Shared+1);
+            return knob+"   /   "+(param<0?tr("Свободна","Unused"):String(PraPatch::params[param].label));
+        }
+#endif
         for(auto& k:ui.knobs)if(k.second==id)return ui.owner.getParameters()[id]->getName(48);
         return {};
     }
     PopupMenu assignments(bool mappedOnly){
         PopupMenu list;
-        for(int id=0;id<int(ui.map.codes.size());++id){
-#ifdef GRANULAR_V2
+        for(int row=0;row<int(ui.map.codes.size());++row){
+            int id=row;
+#if ENGINE == 4
+            if(ui.map.follow&&row>=DialLearn::Level)
+                id=row==DialLearn::Slots-1?DialLearn::Level:row+1;
+#endif
+#if defined(GRANULAR_V2) || ENGINE == 4
             if(!DialLearn::enabled(id,ui.map.follow))continue;
 #endif
             int code=ui.map.codes[id]-1;
@@ -126,6 +139,12 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
         mode.addItem(13,tr("Следовать за выбранной зоной","Follow Selected Zone"),true,ui.map.follow);
         m.addSubMenu(tr("Режим MIDI","MIDI Mode"),mode);
 #endif
+#if ENGINE == 4
+        PopupMenu mode;
+        mode.addItem(13,tr("Ручки текущей вкладки","Knobs per Screen"),true,ui.map.follow);
+        mode.addItem(12,tr("Свой MIDI CC для каждой ручки","Unique MIDI CC per Knob"),true,!ui.map.follow);
+        m.addSubMenu(tr("Режим MIDI","MIDI Mode"),mode);
+#endif
         m.addSubMenu(tr("MIDI-обучение","MIDI Learn"),assignments(false));
         m.addSubMenu(tr("Назначения MIDI","MIDI Mapping"),assignments(true));
         m.addSeparator();files(m);
@@ -163,6 +182,12 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
             ui.finish();menuItemsChanged();return;
         }
 #endif
+#if ENGINE == 4
+        if(id==12||id==13){
+            ui.map.selectMode(id==13);
+            ui.finish();menuItemsChanged();return;
+        }
+#endif
         if(id>=2000){ui.map.codes[id-2000]=0;ui.finish();return;}
         if(id>=1000){
             ui.finish();ui.pressed=id-1000;
@@ -193,7 +218,7 @@ struct SynthSettings final : TextButton,MenuBarModel,private KeyListener {
                 if(ok&&safe){
                     auto& map=safe->ui.map;
                     for(int i=0;i<int(map.codes.size());i++){
-#ifdef GRANULAR_V2
+#if defined(GRANULAR_V2) || ENGINE == 4
                         if(!DialLearn::enabled(i,map.follow))continue;
 #endif
                         map.codes[i]=0;

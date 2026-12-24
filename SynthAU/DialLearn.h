@@ -7,6 +7,8 @@ struct DialLearn {
     std::atomic<bool> editorOpen{false};
     std::array<bool,2049> held{};
     #include "ZoneMapping.inc"
+#elif ENGINE == 4
+    #include "PraMapping.inc"
 #else
     std::array<std::atomic<int>,128> codes{};
 #endif
@@ -37,6 +39,9 @@ struct DialLearn {
         for(int i=0;i<root->getNumAttributes();++i){
             String attr=root->getAttributeName(i);
             if(attr=="version"||attr=="instrument")continue;
+#if ENGINE == 4
+            if(attr=="followScreen"||attr=="followReady")continue;
+#endif
 #ifdef GRANULAR_V2
             if(attr=="followZone"||attr=="followReady")continue;
 #endif
@@ -44,6 +49,8 @@ struct DialLearn {
             bool button=false;
 #ifdef GRANULAR_V2
             button=buttonId(id);
+#endif
+#if defined(GRANULAR_V2) || ENGINE == 4
             int mask=id>=Shared?2:individual(id)?1:3;
 #else
             int mask=3;
@@ -55,7 +62,7 @@ struct DialLearn {
         read(*root);return true;
     }
     bool mapped(int key)const{
-#ifdef GRANULAR_V2
+#if defined(GRANULAR_V2) || ENGINE == 4
         bool linked=follow;
         for(int id=0;id<Slots;++id)if(enabled(id,linked)&&codes[id]==key)return true;
 #else
@@ -83,6 +90,10 @@ struct DialLearn {
     void write(XmlElement& xml)const{
 #ifdef GRANULAR_V2
         xml.setAttribute("followZone",follow.load());
+#elif ENGINE == 4
+        xml.setAttribute("followScreen",follow.load());
+#endif
+#if defined(GRANULAR_V2) || ENGINE == 4
         xml.setAttribute("followReady",initialised.load());
 #endif
         for(int i=0;i<int(codes.size());++i)
@@ -91,6 +102,10 @@ struct DialLearn {
     void read(const XmlElement& xml){
 #ifdef GRANULAR_V2
         follow=xml.getBoolAttribute("followZone");
+#elif ENGINE == 4
+        follow=xml.getBoolAttribute("followScreen");
+#endif
+#if defined(GRANULAR_V2) || ENGINE == 4
         initialised=follow.load()||xml.getBoolAttribute("followReady");
 #endif
         target=-1;
@@ -161,6 +176,11 @@ struct DialLearn {
             armed=map.slot(armed);
             if(armed>=Shared)name=(ru?String::fromUTF8("Зона • "):String("Active / "))+sharedName(armed);
             bool button=buttonId(armed);
+#elif ENGINE == 4
+            armed=map.slot(armed);
+            if(map.follow&&armed==Level)name=ru?String::fromUTF8("Ручка 4 / Level"):"Knob 4 / Level";
+            if(armed>=Shared)name=(ru?String::fromUTF8("Ручка "):String("Knob "))+String(armed-Shared+1);
+            bool button=false;
 #else
             bool button=name.isNotEmpty();
 #endif

@@ -68,3 +68,7 @@ Settings → MIDI Mode → Follow Selected Zone lets one bank of eight CC knobs 
 Play holds the note set in Settings → Play Note (C4 / MIDI 60 initially). Choose another octave and note during playback to retune. This base note is stored with instrument state. Pitch transposes each zone independently by up to 24 semitones either way. Stop fades the audition voice without silencing external notes. Both buttons accept MIDI Learn. In AU the host must be processing audio.
 
 Show or hide Virtual Keyboard in View on macOS standalone, or Settings → View in AU. Standalone opens with keys visible, AU with keys hidden.
+
+### PRA32-U MIDI Mode (B62)
+
+In Settings → MIDI Mode choose Knobs per Screen to use four physical controllers. Knobs 1–3 follow the visible page parameters from left to right. Unused positions do nothing. Knob 4 always controls Level. Learn on Osc 1 or Osc 2 to see all four controls. The first switch copies the current page's assignments. Unique MIDI CC per Knob restores the separate assignments for all 50 controls. Level is shared between modes. Both maps and the mode are saved in MIDI profiles. Plugin state also remembers the current page.
