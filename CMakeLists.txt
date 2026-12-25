@@ -10,3 +10,8 @@ FetchContent_Declare(juce
     URL_HASH SHA256=7c3df50d0d227775f0dbe9ce3eae1ac75360e878640db2c2ff2b23995934ea82)
 FetchContent_MakeAvailable(juce)
 add_subdirectory(SynthAU)
+
+# Optional Intel test player. Supply dusk-fizz f18014e source and matching dylib.
+if(APPLE AND DUSK_SOURCE AND DUSK_LIBRARY)
+    add_subdirectory(SamplerLite)
+endif()
