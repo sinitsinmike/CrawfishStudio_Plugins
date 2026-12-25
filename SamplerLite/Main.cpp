@@ -1,5 +1,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "sfizz.hpp"
+#include "MidiLatency.h"
+void requestMicrophone(std::function<void(bool)>);
 using namespace juce;
 
 class Player final : public AudioAppComponent, private Timer {
@@ -22,7 +24,9 @@ class Player final : public AudioAppComponent, private Timer {
         s.setSampleRate(float(rate));
         s.setSamplesPerBlock(block);
     }
+    #include "Latency.inc"
     void timerCallback() override {
+        if(measuring)return pollTest();
         auto* d=deviceManager.getCurrentAudioDevice();
         String info=d ? d->getName()+"   /   "+String(int(d->getCurrentSampleRate()))+" Hz   /   "+
             String(d->getCurrentBufferSizeSamples())+" samples   /   CPU "+String(deviceManager.getCpuUsage()*100,1)+"%" : "Select an audio output in Audio / MIDI";
@@ -58,6 +62,7 @@ public:
             o.launchAsync();
         };
         stop.onClick=[this]{keys.reset();silence=true;};
+        addAndMakeVisible(latency);latency.onClick=[this]{toggleTest();};
         setSize(800,300);
         if(!test){
             setAudioChannels(0,2);
@@ -88,6 +93,7 @@ public:
     }
     void releaseResources() override {}
     void getNextAudioBlock(const AudioSourceChannelInfo& out) override {
+        if(measuring)return renderTest(out);
         out.clearActiveBufferRegion();
         for(int offset=0;offset<out.numSamples;offset+=block){
             int n=jmin(block,out.numSamples-offset);
@@ -120,7 +126,7 @@ public:
     void resized() override {
         auto area=getLocalBounds().reduced(16);
         auto top=area.removeFromTop(35);settings.setBounds(top.removeFromRight(126));
-        stop.setBounds(top.removeFromRight(84).reduced(6,0));title.setBounds(top);
+        stop.setBounds(top.removeFromRight(84).reduced(6,0));latency.setBounds(top.removeFromRight(154));title.setBounds(top);
         area.removeFromTop(14);auto row=area.removeFromTop(36);
         load.setBounds(row.removeFromLeft(118));gain.setBounds(row.removeFromRight(185));
         volume.setBounds(row.removeFromRight(65));patch.setBounds(row.reduced(7,0));
@@ -129,7 +135,7 @@ public:
 };
 class App final : public JUCEApplication {
     struct Window final : DocumentWindow {
-        Window():DocumentWindow("Crawfish Sampler Lite B72",Colour(0xff161d26),allButtons){
+        Window():DocumentWindow("Crawfish Sampler Lite B73",Colour(0xff161d26),allButtons){
             setUsingNativeTitleBar(true);setContentOwned(new Player(false),true);
             setResizable(true,false);setResizeLimits(670,255,1800,640);
             centreWithSize(800,300);setVisible(true);
@@ -140,6 +146,7 @@ class App final : public JUCEApplication {
     const String getApplicationName() override{return "Crawfish Sampler Lite";}
     const String getApplicationVersion() override{return "0.1.0";}
     void initialise(const String& args) override {
+        #include "MidiLatencyTests.inc"
         if(args.startsWith("--check ")){
             Player p(true);setApplicationReturnValue(p.check(File(args.substring(8).unquoted()))?0:1);quit();return;
         }
